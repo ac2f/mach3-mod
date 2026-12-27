@@ -48,6 +48,7 @@ input[type=range]{flex:1;accent-color:var(--vurgu);height:34px;margin:0;min-widt
 #acil.reset{background:var(--yuzey2);border-color:var(--vurgu);color:var(--vurgu)}
 #mesaj{position:fixed;left:12px;right:12px;bottom:calc(96px + env(safe-area-inset-bottom));max-width:536px;margin:0 auto;background:var(--yazi);color:#14171a;border-radius:10px;padding:12px 14px;font-weight:600;z-index:5}
 .sayfa{max-width:420px;margin:0 auto;padding:24px 16px;display:flex;flex-direction:column;gap:18px}
+#ayarsayfa{padding-bottom:calc(110px + env(safe-area-inset-bottom))}
 .sayfa h1{font-size:24px;margin:0}
 .sayfa label{display:flex;flex-direction:column;gap:6px}
 .sayfa label.yan{flex-direction:row;align-items:center;gap:12px;min-height:44px}
@@ -57,10 +58,15 @@ input[type=range]{flex:1;accent-color:var(--vurgu);height:34px;margin:0;min-widt
 .ana{background:var(--vurgu);border-color:var(--vurgu);color:var(--koyu);font-weight:700;min-height:50px}
 #pin{font-size:26px;letter-spacing:6px;text-align:center}
 #pinhata{color:#ff8a80;font-weight:600;min-height:1.35em}
-@media (min-width:700px) and (max-height:620px),(orientation:landscape) and (max-height:520px){
- main{max-width:980px;display:grid;grid-template-columns:1fr 1.2fr;align-items:start}
- #ust{grid-column:1/-1}#jogkutu{grid-row:2/6;grid-column:2}
- #jog{grid-template-rows:repeat(3,minmax(58px,19vh))}
+/* yatay telefon: solda konum + program + acil, sağda jog; kaydırma yok */
+@media (orientation:landscape) and (max-height:520px){
+ main{max-width:none;display:grid;grid-template-columns:1fr 1.2fr;grid-template-rows:auto auto 1fr;gap:6px 12px;padding:8px 12px}
+ #ust{min-height:38px}#ust button,.eksen button,.secim button,#program button{min-height:38px}
+ .eksen{padding-block:0}.eksen span{font-size:23px}#program{align-self:start}#program button{padding:0 4px;font-size:14px;line-height:1.15}
+ #jogkutu{grid-column:2;grid-row:1/4;gap:6px}#hizlar{display:none}
+ #jog{grid-template-rows:repeat(3,calc((100dvh - 116px)/3))}
+ #kumanda:not([hidden])~#alt{right:auto;width:calc((100% - 36px)/2.2 + 12px);padding:6px 0 8px 12px;border:0}
+ #kumanda:not([hidden])~#alt #acil{min-height:54px}
 }
 @media (prefers-reduced-motion:reduce){#basla.tut::after{transition-timing-function:steps(4)}}
 </style>
@@ -118,23 +124,30 @@ input[type=range]{flex:1;accent-color:var(--vurgu);height:34px;margin:0;min-widt
 <script>
 "use strict";
 const $=id=>document.getElementById(id), EKSEN=["X","Y","Z"];
-let ws=null, bagli=false, pin=null, ayar=null, durum=null, sonDurum=0, adim=0;   // adim 0 = sürekli
+let ws=null, bagli=false, pin=null, ayar=null, durum=null, sonDurum=0, sonMesaj=0, adim=0;   // adim 0 = sürekli
 let basmaNo=Date.now(), basmalar=new Map(), hizElde=0, mesajSure=0;
 try{pin=localStorage.getItem("pin")}catch(e){}
 
 function gonder(m){ if(bagli&&ws.readyState===1) ws.send(m) }
+// Hareket başlatan komut, görülen son durumun zamanını taşır; geç ulaşırsa eklenti uygulamaz.
+function gonderTaze(m){
+  if(!bagli||!durum||performance.now()-sonDurum>1200){ mesaj("Bağlantı takıldı, komut gönderilmedi."); return false }
+  gonder(m+" @"+durum.an); return true;
+}
+// confirm() sayfayı dondurur: biriken durumlar işlensin diye kısa süre bekle.
+function sor(m,f){ const evet=confirm(m); sonMesaj=performance.now(); if(evet) setTimeout(f,300) }
 function mesaj(m){ $("mesaj").textContent=m; $("mesaj").hidden=false; clearTimeout(mesajSure); mesajSure=setTimeout(()=>$("mesaj").hidden=true,3500) }
 function sayfa(ad){
   hepsiniBirak();
-  $("girissayfa").hidden=ad!=="giris"; $("kumanda").hidden=$("alt").hidden=ad!=="kumanda"; $("ayarsayfa").hidden=ad!=="ayar";
+  $("girissayfa").hidden=ad!=="giris"; $("kumanda").hidden=ad!=="kumanda"; $("alt").hidden=ad==="giris"; $("ayarsayfa").hidden=ad!=="ayar";
 }
 
 // ---- bağlantı ----
 function baglan(){
-  const s=ws=new WebSocket("ws://"+location.host+"/ws");
+  const s=ws=new WebSocket("ws://"+location.host+"/ws"); sonMesaj=performance.now();
   s.onopen=()=>{ if(pin) s.send("giris "+pin) };
-  s.onmessage=o=>{ if(s===ws) geldi(JSON.parse(o.data)) };
-  s.onclose=()=>{ if(s!==ws) return; bagli=false; hepsiniBirak(); ciz(); setTimeout(baglan,700) };
+  s.onmessage=o=>{ if(s===ws){ sonMesaj=performance.now(); geldi(JSON.parse(o.data)) } };
+  s.onclose=()=>{ if(s!==ws) return; ws=null; bagli=false; hepsiniBirak(); ciz(); setTimeout(baglan,700) };
 }
 function geldi(d){
   if(d.t==="durum"){ durum=d; sonDurum=performance.now(); ciz() }
@@ -150,7 +163,11 @@ $("girissayfa").onsubmit=o=>{
   o.preventDefault(); pin=$("pin").value.trim(); $("pin").value=""; $("pin").blur();
   if(ws&&ws.readyState===1) ws.send("giris "+pin); else $("pinhata").textContent="Mach3'e ulaşılamıyor, bekleniyor.";
 };
-setInterval(()=>{ if(ws&&ws.readyState===1) ws.send("yokla "+Math.round(performance.now())); ciz() },1000);
+setInterval(()=>{
+  // Wi-Fi gidince tarayıcı kopuşu dakikalarca bildirmeyebilir: ses yoksa yeniden bağlan.
+  if(ws&&performance.now()-sonMesaj>4000){ const s=ws; ws=null; bagli=false; hepsiniBirak(); s.close(); baglan() }
+  if(ws&&ws.readyState===1) ws.send("yokla "+Math.round(performance.now())); ciz();
+},1000);
 
 // ---- jog: basılı tuttukça gider ----
 function birak(p){
@@ -166,10 +183,10 @@ function jogDugme(eksen,yon,sutun,satir){
   d.onpointerdown=o=>{
     if(o.button||basmalar.has(o.pointerId)) return;
     o.preventDefault();
-    if(adim){ gonder("adim "+eksen+" "+yon+" "+adim); d.classList.add("basili"); setTimeout(()=>d.classList.remove("basili"),120); titre(); return }
+    if(adim){ if(!gonderTaze("adim "+eksen+" "+yon+" "+adim)) return; d.classList.add("basili"); setTimeout(()=>d.classList.remove("basili"),120); titre(); return }
+    const no=++basmaNo; if(!gonderTaze("bas "+no+" "+eksen+" "+yon)) return;
     try{ d.setPointerCapture(o.pointerId) }catch(e){}
-    const no=++basmaNo; basmalar.set(o.pointerId,{no,d}); d.classList.add("basili");
-    gonder("bas "+no+" "+eksen+" "+yon); titre();
+    basmalar.set(o.pointerId,{no,d}); d.classList.add("basili"); titre();
   };
   d.onpointerup=d.onpointercancel=d.onlostpointercapture=o=>birak(o.pointerId);
   d.oncontextmenu=o=>o.preventDefault();
@@ -199,7 +216,7 @@ EKSEN.forEach(e=>{
   const s=document.createElement("div"); s.className="eksen";
   s.innerHTML=`<b>${e}</b><span><t>–</t><small></small></span><button>Sıfırla</button>`;
   s.lastChild.setAttribute("aria-label",e+" sıfırla");
-  s.lastChild.onclick=()=>{ if(confirm(e+" ekseninin iş sıfırı burası olsun mu?")) gonder("sifirla "+e) };
+  s.lastChild.onclick=()=>{ sor(e+" ekseninin iş sıfırı burası olsun mu?",()=>gonderTaze("sifirla "+e)) };
   $("konum").append(s);
 });
 const sayi=n=>n.toFixed(3).replace(".",",");
@@ -232,10 +249,10 @@ function ciz(){
 }
 $("acil").onpointerdown=o=>{ if(!(durum&&durum.reset)){ o.preventDefault(); hepsiniBirak(); gonder("acil"); if(!bagli) mesaj("Bağlantı yok! Tezgâhtaki acil stop düğmesine basın."); $("acil").dataset.bastim=1 } };
 $("acil").onclick=o=>{ if($("acil").dataset.bastim){ delete $("acil").dataset.bastim; return }
-  if(durum&&durum.reset){ if(confirm("Tezgâh güvende mi? Reset kaldırılacak.")) gonder("resetcik") } else gonder("acil") };
+  if(durum&&durum.reset){ sor("Tezgâh güvende mi? Reset kaldırılacak.",()=>gonderTaze("resetcik")) } else gonder("acil") };
 let tut=0;
 const birakBasla=()=>{ clearTimeout(tut); $("basla").classList.remove("tut") };
-$("basla").onpointerdown=()=>{ $("basla").classList.add("tut"); tut=setTimeout(()=>{ birakBasla(); titre(); gonder("program basla") },800) };
+$("basla").onpointerdown=()=>{ $("basla").classList.add("tut"); tut=setTimeout(()=>{ birakBasla(); titre(); gonderTaze("program basla") },800) };
 $("basla").onpointerup=$("basla").onpointerleave=$("basla").onpointercancel=birakBasla;
 $("basla").oncontextmenu=o=>o.preventDefault();
 $("duraklat").onclick=()=>gonder("program duraklat");

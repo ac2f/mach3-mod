@@ -41,11 +41,13 @@ namespace Mach3Uzaktan
             catch (Exception h)
             {
                 Gunluk.Yaz("Ayar dosyası okunamadı, varsayılanlar kullanılıyor: " + h.Message);
-                try { File.Copy(Yol, Yol + ".bozuk", true); } catch (IOException) { }
+                try { File.Copy(Yol, Yol + ".bozuk", true); } catch (Exception) { }
             }
             if (a == null) a = new Ayar();
             bool yeni = a.Duzelt();
-            if (yeni) a.Kaydet();
+            if (yeni)
+                try { a.Kaydet(); }
+                catch (Exception h) { Gunluk.Yaz("Ayar kaydedilemedi, PIN bu açılışlık: " + h.Message); }
             return a;
         }
 

@@ -43,7 +43,8 @@ namespace Mach3Uzaktan
 
         static void Is(ThreadStart f)
         {
-            Thread t = new Thread(f, 256 * 1024);
+            // Yakalanmayan istisna Mach3'ü kapatır; hiçbiri buradan dışarı çıkmamalı.
+            Thread t = new Thread(delegate() { try { f(); } catch (Exception h) { Gunluk.Yaz("Ağ hatası: " + h); } }, 256 * 1024);
             t.IsBackground = true;
             t.Start();
         }
@@ -70,13 +71,21 @@ namespace Mach3Uzaktan
                 TcpClient c;
                 try { c = _dinle.AcceptTcpClient(); }
                 catch (Exception) { if (_kapandi) return; Thread.Sleep(100); continue; }
-                TcpClient k = c;
-                if (!YerelAg(((IPEndPoint)k.Client.RemoteEndPoint).Address) || Interlocked.Increment(ref _baglanti) > 32)
-                {
-                    if (_baglanti > 32) Interlocked.Decrement(ref _baglanti);
-                    k.Close();
-                    continue;
-                }
+                try { Karsila(c); }
+                catch (Exception h) { Gunluk.Yaz("Bağlantı kabul edilemedi: " + h.Message); c.Close(); }
+            }
+        }
+
+        void Karsila(TcpClient k)
+        {
+            if (!YerelAg(((IPEndPoint)k.Client.RemoteEndPoint).Address) || Interlocked.Increment(ref _baglanti) > 32)
+            {
+                if (_baglanti > 32) Interlocked.Decrement(ref _baglanti);
+                k.Close();
+                return;
+            }
+            try
+            {
                 Is(delegate
                 {
                     try { Konus(k); }
@@ -84,6 +93,7 @@ namespace Mach3Uzaktan
                     finally { Interlocked.Decrement(ref _baglanti); k.Close(); }
                 });
             }
+            catch (Exception) { Interlocked.Decrement(ref _baglanti); throw; }
         }
 
         /// <summary>Yalnızca ev/atölye ağı; yanlışlıkla internete açılırsa cevap verilmez.</summary>

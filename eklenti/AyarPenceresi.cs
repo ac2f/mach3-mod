@@ -16,15 +16,14 @@ namespace Mach3Uzaktan
         public int Port;
         public string Pin;
 
-        public AyarPenceresi(Ayar a, bool acik)
+        public AyarPenceresi(Ayar a, string baslik)
         {
             Text = "Mach3 Uzaktan"; Font = new Font("Segoe UI", 10f);
             FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = MinimizeBox = false;
             StartPosition = FormStartPosition.CenterScreen; ClientSize = new Size(400, 270); TopMost = true;
 
             Label b = new Label();
-            b.Text = acik ? "Telefonun tarayıcısına şu adresi yazın:"
-                          : "Eklenti henüz çalışmıyor (listede etkinleştirip Mach3'ü yeniden açın). Adres:";
+            b.Text = baslik;
             b.SetBounds(20, 16, 360, 40);
             _adres.SetBounds(20, 58, 360, 60); _adres.Font = new Font("Segoe UI", 13f, FontStyle.Bold);
             Label lp = new Label(); lp.Text = "Port"; lp.SetBounds(20, 132, 60, 24);

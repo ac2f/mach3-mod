@@ -44,6 +44,9 @@ değişir. Hepsi `~/.mach3_uzaktan/ayarlar.json` dosyasında durur; aynı klasö
   gelmezse, telefon ekranı kapanırsa, başka uygulamaya geçilirse.
 * Durdurma komutu, eksen gerçekten durana kadar yinelenir; 2 saniyede
   durmazsa Mach3 Reset'e alınır.
+* Wi-Fi takılıp açılırsa bekleyen komutlar tezgâhı oynatmaz: hareket, sıfırlama,
+  başlatma ve Reset'ten çıkma komutu 1,5 saniyeden eskiyse uygulanmaz.
+  Durdurma komutları her zaman uygulanır.
 * Program çalışırken jog ve sıfırlama kapalıdır.
 * Yalnızca yerel ağdan bağlanılır. **Portu modemden internete açmayın.**
 
@@ -58,6 +61,7 @@ eklenti/web/index.html   telefon ekranı (DLL'e gömülür)
 araclar/test.ps1         mantık testleri + yerel süreçte yükleme testi
 araclar/test.ps1 -Ekran  sahte Mach3: http://127.0.0.1:8031, PIN 1234
 testler/uctan_uca.py     sahte Mach3'e ağdan testler (Python ister)
+testler/dolu_port.py     port doluyken açılış ve temiz kapanış (Python ister)
 ```
 
 Mach3 kodları **R2.63**'ün `Mach3.exe` dosyasından okunarak doğrulandı. Şaşırtıcı olanlar:

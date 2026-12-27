@@ -79,7 +79,8 @@ namespace Mach3Uzaktan
         static Kopru _kopru;
         static Sunucu _sunucu;
         static string _sonDurum;
-        static long _sonYayin, _sonHata = -60000;
+        static long _sonYayin, _sonHata = -60000, _sonDeneme;
+        static string _portHatasi;
         static bool _durdu;
 
         static void Koru(string nerede, Action a)
@@ -115,12 +116,21 @@ namespace Mach3Uzaktan
             Koru("Config", delegate
             {
                 Ayar a = _ayar ?? Ayar.Yukle();
-                using (AyarPenceresi p = new AyarPenceresi(a, _sunucu != null))
+                string baslik = _kopru == null ? "Eklenti henüz çalışmıyor (listede etkinleştirip Mach3'ü yeniden açın). Adres:"
+                              : _sunucu == null ? "Port açılamadı! Başka bir port yazıp kaydedin. Adres:"
+                              : "Telefonun tarayıcısına şu adresi yazın:";
+                using (AyarPenceresi p = new AyarPenceresi(a, baslik))
                 {
                     if (p.ShowDialog() != DialogResult.OK) return;
+                    if (_ayar != null) a = _ayar;       // pencere açıkken telefon ayarı değiştirmiş olabilir
+                    bool ayni = a.port == p.Port && a.pin == p.Pin && _sunucu != null;
                     a.port = p.Port; a.pin = p.Pin;
-                    a.Kaydet();
-                    if (_kopru != null) { _ayar = a; SunucuBaslat(); }
+                    try { a.Kaydet(); }
+                    catch (Exception h) { Gunluk.Yaz("Ayar kaydedilemedi: " + h); MessageBox.Show("Ayar dosyası yazılamadı: " + h.Message, "Mach3 Uzaktan"); }
+                    if (_kopru == null || ayni) return;
+                    SunucuBaslat();
+                    if (_sunucu == null)
+                        MessageBox.Show("Port " + a.port + " şu an açılamadı, eklenti denemeyi sürdürüyor. Telefon bağlanamazsa başka bir port yazın.", "Mach3 Uzaktan");
                 }
             });
         }
@@ -160,16 +170,19 @@ namespace Mach3Uzaktan
         static void SunucuBaslat()
         {
             if (_sunucu != null) { _jog.HepsiniDurdur(); _sunucu.Kapat(); _sunucu = null; }
+            _sonDeneme = Saat.ElapsedMilliseconds;
             Sunucu s = new Sunucu(_ayar.port, _ayar.pin, Sayfa(), Komut, Koptu);
             try
             {
                 s.Baslat();
-                _sunucu = s;
+                _sunucu = s; _portHatasi = null;
                 Gunluk.Yaz("Eklenti hazır, port " + _ayar.port);
             }
             catch (System.Net.Sockets.SocketException h)
             {
-                Gunluk.Yaz("Port " + _ayar.port + " açılamadı: " + h.Message + " (Config > Config Plugins > CONFIG'ten değiştirin)");
+                // Mach3 kapanıp hemen açılınca port kısa süre dolu kalabilir: Tik yeniden dener.
+                string m = "Port " + _ayar.port + " açılamadı: " + h.Message + " (Config > Config Plugins > CONFIG'ten değiştirin)";
+                if (m != _portHatasi) { _portHatasi = m; Gunluk.Yaz(m); }
             }
         }
 
@@ -206,12 +219,32 @@ namespace Mach3Uzaktan
             if (k != null) k.Calistir(delegate { _jog.IstemciKoptu(i.No); });
         }
 
+        /// <summary>
+        /// Wi-Fi takılınca komutlar kuyrukta bekler, bağlantı gelince hepsi birden ulaşır.
+        /// Hareket başlatan ya da sıfır değiştiren komut, telefonun gördüğü son durumun
+        /// zamanını taşır; bayatsa uygulanmaz. Durduran komutlar her zaman uygulanır.
+        /// </summary>
+        const int AzamiKomutYasiMs = 1500;
+        static string Bayat(string[] p)
+        {
+            bool gerekli = p[0] == "bas" || p[0] == "adim" || p[0] == "sifirla" || p[0] == "resetcik"
+                || (p[0] == "program" && p.Length > 1 && (p[1] == "basla" || p[1] == "basasar"));
+            if (!gerekli) return null;
+            string s = p[p.Length - 1];
+            long an;
+            if (s.Length < 2 || s[0] != '@' || !long.TryParse(s.Substring(1), NumberStyles.None, CultureInfo.InvariantCulture, out an))
+                return "Komut anlaşılamadı. Sayfayı yenileyin.";
+            return Saat.ElapsedMilliseconds - an > AzamiKomutYasiMs ? "Komut geç ulaştı, uygulanmadı. Tekrar basın." : null;
+        }
+
         static void Isle(Istemci i, string m)
         {
             string[] p = m.Split(' ');
             string hata = null;
             try
             {
+                hata = Bayat(p);
+                if (hata != null) { i.Gonder(Mesaj(hata)); return; }
                 switch (p[0])
                 {
                     case "baglandi":
@@ -266,11 +299,12 @@ namespace Mach3Uzaktan
                 if (_jog == null || _durdu) return;
                 _jog.Tik();
                 long t = Saat.ElapsedMilliseconds;
-                if (_sunucu == null || t - _sonYayin < 45) return;
+                if (_sunucu == null) { if (t - _sonDeneme > 2000) SunucuBaslat(); return; }
+                if (t - _sonYayin < 45) return;
                 string d = DurumJson();
                 if (d == _sonDurum && t - _sonYayin < 500) return;
                 _sonDurum = d; _sonYayin = t;
-                _sunucu.Yayinla(d);
+                _sunucu.Yayinla(d.Substring(0, d.Length - 1) + ",\"an\":" + t.ToString(CultureInfo.InvariantCulture) + "}");
             });
         }
 
