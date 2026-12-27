@@ -1,0 +1,87 @@
+using System;
+using System.Collections.Generic;
+using System.Net;
+using Mach3Uzaktan;
+
+static class JogTest
+{
+    static int _gecen, _kalan;
+    static SahteMakine M; static Jog J; static long T; static List<string> Uyari;
+    static void Kur() { M = new SahteMakine(); T = 0; Uyari = new List<string>(); J = new Jog(M, delegate { return T; }, Uyari.Add); }
+    static void Gec(int ms, long canli = 0) { for (int i = 0; i < ms; i += 25) { T += 25; M.Ilerle(0.025); if (canli != 0 && T % 100 == 0) J.Canli(1, canli); J.Tik(); } }
+    static void Dogru(bool b, string ne) { if (!b) throw new Exception(ne); }
+    static void Test(string ad, Action a)
+    {
+        Kur();
+        try { a(); _gecen++; } catch (Exception h) { _kalan++; Console.WriteLine("KALDI  " + ad + ": " + h.Message); }
+    }
+    static bool Durgun() { return M.Hiz[0] == 0 && M.Hiz[1] == 0 && M.Hiz[2] == 0 && M.Hedef[0] == 0 && M.Hedef[1] == 0 && M.Hedef[2] == 0; }
+
+    static int Main()
+    {
+        Test("alti yon dogru dugmeye gider", delegate
+        {
+            int[] kod = { 307, 308, 309, 310, 311, 312 };
+            for (int i = 0; i < 6; i++)
+            {
+                Kur(); Dogru(J.Bas(1, 1, i / 2, i % 2 == 0 ? 1 : -1) == null, "red"); Dogru(M.Basilan.Contains(kod[i]), "kod " + kod[i]);
+                Gec(200, 1); Dogru(Math.Sign(M.Konum[i / 2]) == (i % 2 == 0 ? 1 : -1), "yon " + i);
+            }
+        });
+        Test("basili tuttukca kesintisiz gider, birakinca durur", delegate
+        {
+            J.Bas(1, 1, 0, 1); Gec(5000, 1);
+            Dogru(M.Basilan.FindAll(k => k == 307).Count == 1, "tek JogOn olmali"); Dogru(M.Hiz[0] > 133, "tam hiz");
+            J.Birak(1, 1); Gec(600); Dogru(Durgun(), "durmadi"); Dogru(!J.JogVar, "jog acik kaldi"); Dogru(!M.Reset, "gereksiz reset");
+        });
+        Test("kisa dokunus da durur", delegate { J.Bas(1, 1, 0, 1); J.Birak(1, 1); Gec(500); Dogru(Durgun() && !J.JogVar, "durmadi"); });
+        Test("baglanti susarsa 500 ms'de durur", delegate
+        { J.Bas(1, 1, 0, 1); Gec(500); Dogru(M.Hedef[0] != 0, "erken durdu"); Gec(50); Dogru(M.Hedef[0] == 0 && Uyari.Count == 1, "durmadi"); });
+        Test("gec gelen canli jog'u yeniden baslatmaz", delegate
+        { J.Bas(1, 1, 0, 1); J.Birak(1, 1); Gec(1000, 1); Dogru(Durgun(), "yeniden basladi"); });
+        Test("cihaz koparsa durur", delegate { J.Bas(1, 1, 1, -1); Gec(200, 1); J.IstemciKoptu(1); Gec(600); Dogru(Durgun(), "durmadi"); });
+        Test("ekrandan Adim kipine gecilse de durur", delegate
+        { J.Bas(1, 1, 0, 1); Gec(300, 1); M.Kip = 1; J.Birak(1, 1); Gec(600); Dogru(Durgun() && !M.Reset, "durmadi"); });
+        Test("PC'de Ctrl basiliyken birakinca tekrar denenir", delegate
+        { J.Bas(1, 1, 0, 1); Gec(300, 1); M.Ctrl = true; J.Birak(1, 1); Gec(700); Dogru(!Durgun(), "senaryo gecersiz"); M.Ctrl = false; Gec(700); Dogru(Durgun() && !M.Reset, "durmadi"); });
+        Test("kart durmazsa Reset", delegate
+        { J.Bas(1, 1, 0, 1); Gec(300, 1); M.KartSagir = true; J.Birak(1, 1); Gec(1900); Dogru(!M.Reset, "erken reset"); Gec(200); Dogru(M.Reset && Durgun() && Uyari.Count == 1, "reset yok"); });
+        Test("ters yon, durmadan baslamaz", delegate
+        {
+            J.Bas(1, 1, 0, 1); Gec(500, 1); J.Birak(1, 1); J.Bas(1, 2, 0, -1); Dogru(M.Hedef[0] == 0, "hemen basladi");
+            Gec(600, 2); Dogru(M.Hiz[0] < 0, "ters yone gecmedi"); J.Birak(1, 2); Gec(700); Dogru(Durgun(), "durmadi");
+        });
+        Test("beklerken birakilan ters yon baslamaz", delegate
+        { J.Bas(1, 1, 0, 1); Gec(500, 1); J.Birak(1, 1); J.Bas(1, 2, 0, -1); J.Birak(1, 2); Gec(1000); Dogru(Durgun() && M.Basilan.IndexOf(308) < 0, "basladi"); });
+        Test("iki eksen birlikte (capraz)", delegate
+        { J.Bas(1, 1, 0, 1); J.Bas(1, 2, 1, 1); for (int i = 0; i < 10; i++) { Gec(100); J.Canli(1, 1); J.Canli(1, 2); } Dogru(M.Hiz[0] > 0 && M.Hiz[1] > 0, "gitmiyor"); J.Birak(1, 1); Gec(400, 2); Dogru(M.Hiz[0] == 0 && M.Hiz[1] > 0, "digeri de durdu"); });
+        Test("baska cihaz ayni ekseni alamaz", delegate
+        { J.Bas(1, 1, 0, 1); Dogru(J.Bas(2, 9, 0, -1) != null, "izin verildi"); J.Birak(2, 1); Dogru(M.Hedef[0] != 0, "baskasi birakti"); });
+        Test("Reset ve program sirasinda jog yok", delegate
+        { M.Reset = true; Dogru(J.Bas(1, 1, 0, 1) != null, "reset"); M.Reset = false; M.Durum = 1; Dogru(J.Bas(1, 1, 0, 1) != null && J.Adim(0, 1, 1) != null && J.Sifirla(0) != null, "program"); Dogru(M.Basilan.Count == 0, "dugmeye basildi"); });
+        Test("jog sirasinda program baslarsa jog durur", delegate { J.Bas(1, 1, 0, 1); Gec(200, 1); M.Durum = 1; Gec(25, 1); Dogru(M.Hedef[0] == 0, "durmadi"); });
+        Test("adim tam mesafe gider, Mach3 ayarlari geri gelir", delegate
+        { M.AdimBoyu = 7; Dogru(J.Adim(0, -1, 0.1) == null, "red"); Dogru(M.AdimBoyu == 7 && M.Kip == 0, "geri gelmedi"); Gec(500); Dogru(Math.Abs(M.Konum[0] + 0.1) < 1e-9, "mesafe " + M.Konum[0]); });
+        Test("ust uste adimlar toplanir", delegate
+        { for (int i = 0; i < 3; i++) { Dogru(J.Adim(1, 1, 1) == null, "red " + i); Gec(50); } Gec(1000); Dogru(Math.Abs(M.Konum[1] - 3) < 1e-9, "" + M.Konum[1]); });
+        Test("Shift basiliyken adim surekli jog'a donusmez", delegate
+        { M.Shift = true; J.Adim(0, 1, 1); Gec(1000); Dogru(Durgun() && M.Konum[0] < 1, "kacti " + M.Konum[0]); });
+        Test("adim siniri", delegate
+        { foreach (double d in new double[] { 0, -1, 100.1, double.NaN, double.PositiveInfinity }) Dogru(J.Adim(0, 1, d) != null, "" + d); Dogru(M.Basilan.Count == 0, "basildi"); });
+        Test("adim kipi jog bitince geri gelir", delegate { M.Kip = 1; J.Bas(1, 1, 0, 1); Gec(300, 1); Dogru(M.Hiz[0] > 0, "surekli degil"); J.Birak(1, 1); Gec(700); Dogru(M.Kip == 1 && Durgun(), "kip"); });
+        Test("MPG kipinde de calisir", delegate { M.Kip = 2; J.Bas(1, 1, 0, 1); Gec(100, 1); Dogru(M.Hiz[0] > 0, "gitmedi"); });
+        Test("acil durdur ikinci basista Reset'i KALDIRMAZ", delegate
+        { J.Bas(1, 1, 0, 1); Gec(200, 1); J.AcilDurdur(); J.AcilDurdur(); Dogru(M.Reset && Durgun(), "reset kalkti"); J.ResettenCik(); J.ResettenCik(); Dogru(!M.Reset, "cikmadi"); });
+        Test("sifirlama ve hiz", delegate
+        { M.Konum[2] = 12.5; Dogru(J.Sifirla(2) == null && M.Dro(802) == 0, "sifir"); Dogru(J.HizAyarla(25) == null && M.JogYuzde == 25, "hiz"); Dogru(J.HizAyarla(0) != null && J.HizAyarla(101) != null && J.HizAyarla(double.NaN) != null, "sinir"); });
+        Test("jog varken program baslamaz, sifirlanmaz", delegate { J.Bas(1, 1, 0, 1); Dogru(J.ProgramBasla() != null && J.Sifirla(0) != null, "izin"); });
+        Test("yalniz yerel ag", delegate
+        { foreach (string s in "127.0.0.1 10.1.2.3 192.168.1.5 172.16.0.1 172.31.9.9".Split(' ')) Dogru(Sunucu.YerelAg(IPAddress.Parse(s)), s); foreach (string s in "8.8.8.8 172.32.0.1 192.169.1.1".Split(' ')) Dogru(!Sunucu.YerelAg(IPAddress.Parse(s)), s); });
+        Test("bozuk ayarlar duzeltilir", delegate
+        { Ayar a = new Ayar { port = 1, adimlar = new double[] { -1, 500, double.NaN }, hizlar = null, ters = new bool[1], pin = "abc" }; Dogru(a.Duzelt() && a.port == 8030 && a.adimlar.Length == 4 && a.hizlar.Length == 4 && a.ters.Length == 3 && Ayar.PinGecerli(a.pin), "duzelmedi"); });
+        Test("telefon port ve PIN degistiremez", delegate
+        { Ayar a = new Ayar { pin = "1234" }.TelefondanGuncelle("{\"port\":9999,\"pin\":\"0000\",\"adimlar\":[5]}"); Dogru(a.port == 8030 && a.pin == "1234" && a.adimlar[0] == 5, "degisti"); });
+        Console.WriteLine(_gecen + " gecti, " + _kalan + " kaldi");
+        return _kalan == 0 ? 0 : 1;
+    }
+}

@@ -1,0 +1,90 @@
+// Mach3 R2.63 + hareket kartının jog davranışı. Kurallar Mach3.exe'nin
+// JogOn (50DBC0) / JogOff (50E020) rutinlerinden okundu, tahmin değildir.
+using System;
+using System.Collections.Generic;
+using Mach3Uzaktan;
+
+public sealed class SahteMakine : IMach
+{
+    public double[] Konum = new double[3], Ofset = new double[3], Hiz = new double[3], Hedef = new double[3];
+    double?[] _adimHedef = new double?[3];
+    public int Kip;                 // 0 Sürekli, 1 Adım, 2 MPG
+    public int Durum;               // 0 boş, 1 çalışıyor
+    public bool Reset, Shift, Ctrl, KartSagir, Bekliyor;
+    public double JogYuzde = 100, AdimBoyu = 1;
+    public List<int> Basilan = new List<int>();
+    public Action<string> Olay = delegate { };
+    static readonly double[] Azami = { 133.3, 133.3, 16.67 };
+    const double Ivme = 600;
+
+    public void Dugme(int k)
+    {
+        Basilan.Add(k);
+        if (k == 275) Kip = 1;
+        else if (k == 276) Kip = 0;
+        else if (k >= 307 && k <= 312) JogOn((k - 307) / 2, (k - 307) % 2 == 0 ? 1 : -1);
+        else if (k >= 334 && k <= 336) JogOff(k - 334);
+        else if (k == 1021) { Reset = !Reset; if (Reset) { Durum = 0; Bekliyor = false; for (int i = 0; i < 3; i++) { Hiz[i] = Hedef[i] = 0; _adimHedef[i] = null; } } Olay("RESET " + Reset); }
+        else if (k == 1000) { if (!Reset) { Durum = 1; Bekliyor = false; Olay("BASLA"); } }
+        else if (k == 1001) { if (Durum == 1) Bekliyor = true; Olay("DURAKLAT"); }
+        else if (k == 1003) { Durum = 0; Bekliyor = false; Olay("DURDUR"); }
+        else if (k >= 1008 && k <= 1010) { if (!Reset) Ofset[k - 1008] = Konum[k - 1008]; Olay("SIFIR " + (k - 1008)); }
+    }
+
+    void JogOn(int e, int yon)
+    {
+        if (Kip == 2) return;
+        if ((Kip == 1 && !Shift) || Ctrl) { _adimHedef[e] = (_adimHedef[e] ?? Konum[e]) + yon * AdimBoyu; Durum = 1; Olay("ADIM " + e + " " + yon * AdimBoyu); }
+        else { Hedef[e] = yon * Azami[e] * JogYuzde / 100; Olay("JOGON " + e + " " + yon); }
+    }
+
+    void JogOff(int e)
+    {
+        if ((Kip == 1 && !Shift) || Ctrl) return;      // karta iletilmez!
+        if (KartSagir) return;
+        if (Hedef[e] != 0) Olay("JOGOFF " + e);
+        Hedef[e] = 0;
+    }
+
+    public void Ilerle(double dt)
+    {
+        bool adimVar = false;
+        for (int i = 0; i < 3; i++)
+        {
+            if (_adimHedef[i].HasValue)
+            {
+                double f = _adimHedef[i].Value - Konum[i], y = 30 * dt;
+                if (Math.Abs(f) <= y) { Konum[i] = _adimHedef[i].Value; _adimHedef[i] = null; } else { Konum[i] += Math.Sign(f) * y; adimVar = true; }
+                if (!_adimHedef[i].HasValue && !adimVar) Durum = 0;
+                continue;
+            }
+            double d = Hedef[i] - Hiz[i], a = Ivme * dt;
+            Hiz[i] += Math.Abs(d) < a ? d : Math.Sign(d) * a;
+            Konum[i] += Hiz[i] * dt;
+        }
+    }
+
+    public double Dro(int k)
+    {
+        if (k == 3) return JogYuzde;
+        if (k >= 83 && k <= 85) return Konum[k - 83];
+        if (k >= 800 && k <= 802) return Konum[k - 800] - Ofset[k - 800];
+        if (k == 816) return Durum == 1 ? 12 : 0;
+        if (k == 828) return AdimBoyu;
+        return 0;
+    }
+    public void DroYaz(int k, double d)
+    {
+        if (k == 3) { if (d > 0 && d <= 100) JogYuzde = d; }
+        else if (k == 828) { if (d > 0) AdimBoyu = d; }
+    }
+    public bool Led(int k)
+    {
+        if (k == 800) return Reset;
+        if (k == 803) return Durum != 0;
+        if (k == 804) return Durum == 1;
+        if (k == 805) return Bekliyor;
+        if (k == 819) return Kip == 1;
+        return false;
+    }
+}

@@ -1,0 +1,296 @@
+// Mach3'ün çağırdığı giriş noktaları. giris.il bunları düz C dışa aktarımı
+// yapar. Hiçbir istisna Mach3'e sızmamalı: sızarsa Mach3 kapanır.
+using System;
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+using System.Windows.Forms;
+
+namespace Mach3Uzaktan
+{
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] public delegate void FDugme(short kod);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] public delegate double FDro(short kod);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] public delegate void FDroYaz(short kod, double deger);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] [return: MarshalAs(UnmanagedType.I1)] public delegate bool FLed(short kod);
+
+    sealed class GercekMach : IMach
+    {
+        public FDugme FDugme; public FDro FDro; public FDroYaz FDroYaz; public FLed FLed;
+        public bool Hazir { get { return FDugme != null && FDro != null && FDroYaz != null && FLed != null; } }
+        public void Dugme(int kod) { FDugme((short)kod); }
+        public double Dro(int kod) { return FDro((short)kod); }
+        public void DroYaz(int kod, double d) { FDroYaz((short)kod, d); }
+        public bool Led(int kod) { return FLed((short)kod); }
+    }
+
+    /// <summary>Mach3'ün ana iş parçacığındaki gizli pencere: komutlar gelir gelmez burada çalışır.</summary>
+    sealed class Kopru : NativeWindow
+    {
+        const int WM_TIMER = 0x113, WM_IS = 0x8000 + 77;
+        [DllImport("user32.dll")] static extern IntPtr SetTimer(IntPtr h, IntPtr no, uint ms, IntPtr f);
+        [DllImport("user32.dll")] static extern bool KillTimer(IntPtr h, IntPtr no);
+        [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, int m, IntPtr w, IntPtr l);
+
+        readonly ConcurrentQueue<Action> _isler = new ConcurrentQueue<Action>();
+        readonly Action _tik;
+        readonly IntPtr _pencere;
+
+        public Kopru(Action tik)
+        {
+            _tik = tik;
+            CreateParams p = new CreateParams();
+            p.Parent = new IntPtr(-3);       // HWND_MESSAGE: görünmez
+            CreateHandle(p);
+            _pencere = Handle;
+            SetTimer(_pencere, new IntPtr(1), 25, IntPtr.Zero);
+        }
+
+        public void Calistir(Action a) { _isler.Enqueue(a); PostMessage(_pencere, WM_IS, IntPtr.Zero, IntPtr.Zero); }
+
+        public void Bosalt()
+        {
+            Action a;
+            while (_isler.TryDequeue(out a))
+                try { a(); } catch (Exception h) { Gunluk.Yaz("Komut hatası: " + h); }
+        }
+
+        public void Kapat() { KillTimer(_pencere, new IntPtr(1)); DestroyHandle(); }
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == WM_IS) { Bosalt(); return; }
+            if (m.Msg == WM_TIMER) { _tik(); return; }
+            base.WndProc(ref m);
+        }
+    }
+
+    public static class Giris
+    {
+        static readonly GercekMach M = new GercekMach();
+        static readonly Stopwatch Saat = Stopwatch.StartNew();
+        static readonly IntPtr Ad = Marshal.StringToHGlobalAnsi("Mach3Uzaktan - telefon kumandasi");
+        static Ayar _ayar;
+        static Jog _jog;
+        static Kopru _kopru;
+        static Sunucu _sunucu;
+        static string _sonDurum;
+        static long _sonYayin, _sonHata = -60000;
+        static bool _durdu;
+
+        static void Koru(string nerede, Action a)
+        {
+            try { a(); }
+            catch (Exception h)
+            {
+                if (Saat.ElapsedMilliseconds - _sonHata > 5000) { _sonHata = Saat.ElapsedMilliseconds; Gunluk.Yaz(nerede + ": " + h); }
+            }
+        }
+
+        static T Isaretci<T>(IntPtr p) where T : class
+        {
+            return p == IntPtr.Zero ? null : (T)(object)Marshal.GetDelegateForFunctionPointer(p, typeof(T));
+        }
+
+        // ---- Mach3'ün çağırdıkları ----------------------------------------
+        /// <summary>1 = sıradan eklenti. 0 dönmek "hareket kartı benim" demektir ve UsbMove'u devre dışı bırakır!</summary>
+        public static int InitControl(IntPtr motor, IntPtr kur, IntPtr plan, IntPtr gorunum) { return 1; }
+        public static void SetDoButton(IntPtr f) { Koru("SetDoButton", delegate { M.FDugme = Isaretci<FDugme>(f); }); }
+        public static void SetSetDRO(IntPtr f) { Koru("SetSetDRO", delegate { M.FDroYaz = Isaretci<FDroYaz>(f); }); }
+        public static void SetGetDRO(IntPtr f) { Koru("SetGetDRO", delegate { M.FDro = Isaretci<FDro>(f); }); }
+        public static void SetGetLED(IntPtr f) { Koru("SetGetLED", delegate { M.FLed = Isaretci<FLed>(f); }); }
+        public static void SetCode(IntPtr f) { }
+        public static IntPtr SetProName(IntPtr profil) { return Ad; }
+        public static void PostInitControl() { }
+        public static void Reset() { }
+        public static void JogOn(short eksen, short yon, double hiz) { }
+        public static void JogOff(short eksen) { }
+
+        public static void Config()
+        {
+            Koru("Config", delegate
+            {
+                Ayar a = _ayar ?? Ayar.Yukle();
+                using (AyarPenceresi p = new AyarPenceresi(a, _sunucu != null))
+                {
+                    if (p.ShowDialog() != DialogResult.OK) return;
+                    a.port = p.Port; a.pin = p.Pin;
+                    a.Kaydet();
+                    if (_kopru != null) { _ayar = a; SunucuBaslat(); }
+                }
+            });
+        }
+
+        /// <summary>Eklenti etkinse Mach3 saniyede ~10 kez çağırır.</summary>
+        public static void Update()
+        {
+            if (_durdu) return;
+            Koru("Update", delegate
+            {
+                if (_kopru == null)
+                {
+                    if (!M.Hazir) return;
+                    _ayar = Ayar.Yukle();
+                    _jog = new Jog(M, delegate { return Saat.ElapsedMilliseconds; }, Uyar);
+                    _kopru = new Kopru(Tik);
+                    SunucuBaslat();
+                }
+                _kopru.Bosalt();
+                Tik();                       // zamanlayıcı gecikirse yedek
+            });
+        }
+
+        public static void StopPlug()
+        {
+            Koru("StopPlug", delegate
+            {
+                _durdu = true;
+                if (_jog != null) _jog.HepsiniDurdur();
+                if (_sunucu != null) { _sunucu.Kapat(); _sunucu = null; }
+                if (_kopru != null) { _kopru.Kapat(); _kopru = null; }
+                Gunluk.Yaz("Eklenti kapandı.");
+            });
+        }
+
+        // ---- iç işler -----------------------------------------------------
+        static void SunucuBaslat()
+        {
+            if (_sunucu != null) { _jog.HepsiniDurdur(); _sunucu.Kapat(); _sunucu = null; }
+            Sunucu s = new Sunucu(_ayar.port, _ayar.pin, Sayfa(), Komut, Koptu);
+            try
+            {
+                s.Baslat();
+                _sunucu = s;
+                Gunluk.Yaz("Eklenti hazır, port " + _ayar.port);
+            }
+            catch (System.Net.Sockets.SocketException h)
+            {
+                Gunluk.Yaz("Port " + _ayar.port + " açılamadı: " + h.Message + " (Config > Config Plugins > CONFIG'ten değiştirin)");
+            }
+        }
+
+        static byte[] Sayfa()
+        {
+            using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream("index.html"))
+            {
+                byte[] b = new byte[s.Length];
+                int o = 0, n;
+                while (o < b.Length && (n = s.Read(b, o, b.Length - o)) > 0) o += n;
+                return b;
+            }
+        }
+
+        static string Tirnak(string s) { return new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(s); }
+        static string Mesaj(string m) { return "{\"t\":\"mesaj\",\"m\":" + Tirnak(m) + "}"; }
+
+        static void Uyar(string m)
+        {
+            Gunluk.Yaz(m);
+            if (_sunucu != null) _sunucu.HerkeseGonder(Mesaj(m));
+        }
+
+        // Ağ iş parçacığından gelir -> ana iş parçacığına devret.
+        static void Komut(Istemci i, string m)
+        {
+            Kopru k = _kopru;
+            if (k != null) k.Calistir(delegate { Isle(i, m); });
+        }
+
+        static void Koptu(Istemci i)
+        {
+            Kopru k = _kopru;
+            if (k != null) k.Calistir(delegate { _jog.IstemciKoptu(i.No); });
+        }
+
+        static void Isle(Istemci i, string m)
+        {
+            string[] p = m.Split(' ');
+            string hata = null;
+            try
+            {
+                switch (p[0])
+                {
+                    case "baglandi":
+                        Gunluk.Yaz("Cihaz bağlandı: " + i.Ip);
+                        i.Gonder(_ayar.TelefonJson()); _sonDurum = null; break;
+                    case "bas": hata = _jog.Bas(i.No, long.Parse(p[1]), EksenNo(p[2]), Yon(p[3])); break;
+                    case "canli": for (int k = 1; k < p.Length; k++) _jog.Canli(i.No, long.Parse(p[k])); break;
+                    case "birak": _jog.Birak(i.No, long.Parse(p[1])); break;
+                    case "dur": _jog.HepsiniDurdur(); break;
+                    case "adim": hata = _jog.Adim(EksenNo(p[1]), Yon(p[2]), Ondalik(p[3])); break;
+                    case "hiz": hata = _jog.HizAyarla(Ondalik(p[1])); break;
+                    case "sifirla": hata = _jog.Sifirla(EksenNo(p[1])); break;
+                    case "acil": _jog.AcilDurdur(); Gunluk.Yaz("ACİL DURDUR: " + i.Ip); break;
+                    case "resetcik": _jog.ResettenCik(); break;
+                    case "program": hata = Program(p[1], i); break;
+                    case "ayar":
+                        _ayar = _ayar.TelefondanGuncelle(m.Substring(5));
+                        _ayar.Kaydet();
+                        _sunucu.HerkeseGonder(_ayar.TelefonJson());
+                        i.Gonder(Mesaj("Ayarlar kaydedildi."));
+                        break;
+                    default: hata = "Bilinmeyen komut."; break;
+                }
+            }
+            catch (FormatException) { hata = "Komut anlaşılamadı."; }
+            catch (OverflowException) { hata = "Komut anlaşılamadı."; }
+            catch (IndexOutOfRangeException) { hata = "Komut anlaşılamadı."; }
+            catch (Exception h) { Gunluk.Yaz("Komut hatası: " + h); hata = "İşlem yapılamadı: " + h.Message; }
+            if (hata != null) i.Gonder(Mesaj(hata));
+        }
+
+        static string Program(string ne, Istemci i)
+        {
+            // Durdurmak her zaman serbest; başlatmak ayara bağlı.
+            if (ne == "durdur") { _jog.ProgramDurdur(); return null; }
+            if (ne == "duraklat") { _jog.ProgramDuraklat(); return null; }
+            if (!_ayar.programDugmeleri) return "Program düğmeleri ayarlardan kapatılmış.";
+            if (ne == "basla") { Gunluk.Yaz("Program başlat: " + i.Ip); return _jog.ProgramBasla(); }
+            if (ne == "basasar") return _jog.BasaSar();
+            return "Bilinmeyen komut.";
+        }
+
+        // NumberStyles.Float: "0,1" binlik ayırıcı sanılıp 1 okunmasın, reddedilsin.
+        static double Ondalik(string s) { return double.Parse(s, NumberStyles.Float, CultureInfo.InvariantCulture); }
+        static int EksenNo(string s) { return s.Length == 1 ? "XYZ".IndexOf(s[0]) : -1; }
+        static int Yon(string s) { return s == "+" ? 1 : s == "-" ? -1 : 0; }
+
+        static void Tik()
+        {
+            Koru("Tik", delegate
+            {
+                if (_jog == null || _durdu) return;
+                _jog.Tik();
+                long t = Saat.ElapsedMilliseconds;
+                if (_sunucu == null || t - _sonYayin < 45) return;
+                string d = DurumJson();
+                if (d == _sonDurum && t - _sonYayin < 500) return;
+                _sonDurum = d; _sonYayin = t;
+                _sunucu.Yayinla(d);
+            });
+        }
+
+        static string Mm(int kod) { return M.Dro(kod).ToString("0.000", CultureInfo.InvariantCulture); }
+        static string Bool(bool b) { return b ? "true" : "false"; }
+
+        static string DurumJson()
+        {
+            StringBuilder s = new StringBuilder("{\"t\":\"durum\",\"is\":[", 256);
+            for (int i = 0; i < 3; i++) s.Append(i > 0 ? "," : "").Append(Mm(Kod.DroIs + i));
+            s.Append("],\"makine\":[");
+            for (int i = 0; i < 3; i++) s.Append(i > 0 ? "," : "").Append(Mm(Kod.DroMakine + i));
+            s.Append("],\"jog\":[");
+            for (int i = 0; i < 3; i++) s.Append(i > 0 ? "," : "").Append(Bool(_jog.Hareketli(i)));
+            s.Append("],\"hiz\":").Append(M.Dro(Kod.DroHiz).ToString("0.#", CultureInfo.InvariantCulture));
+            s.Append(",\"reset\":").Append(Bool(M.Led(Kod.LedReset)));
+            s.Append(",\"mesgul\":").Append(Bool(_jog.ProgramCalisiyor));
+            s.Append(",\"bekliyor\":").Append(Bool(M.Led(Kod.LedBekliyor)));
+            s.Append(",\"satir\":").Append(((long)M.Dro(Kod.DroSatir)).ToString(CultureInfo.InvariantCulture));
+            return s.Append('}').ToString();
+        }
+    }
+}

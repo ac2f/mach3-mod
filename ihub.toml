@@ -1,0 +1,37 @@
+sema = 1
+
+[proje]
+kimlik = "mach3-mod"
+ad = "Mach3 Uzaktan (Mach3 eklentisi)"
+tur = "eklenti"
+platformlar = ["windows"]
+
+[[gereksinim]]
+ad = "mach3"
+
+# İlk açılışta eklenti oluşturur.
+[[ayar]]
+kimlik = "ana"
+tur = "dosya"
+yol = "~/.mach3_uzaktan/ayarlar.json"
+bicim = "json"
+gizli = true
+gizli_alanlar = ["pin"]
+istege_bagli = true
+
+[[ayar]]
+kimlik = "mach3-profilleri"
+tur = "klasor"
+yol = 'C:\Mach3'
+dahil = ["*.xml"]
+kullaniciya_sor = true
+
+[kurulum.windows]
+yol = 'C:\Mach3\Plugins'
+kur = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "araclar/kur.ps1"]
+kaldir = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "araclar/kur.ps1", "-Kaldir"]
+dosyalar = [{ kaynak = "dist/Mach3Uzaktan.dll", hedef = "{kurulum}" }]
+once_kapat = ["Mach3.exe"]
+
+[dogrulama]
+calistirilmaz = "Gerçek CNC tezgâhını kontrol eden Mach3 içinde çalışır."

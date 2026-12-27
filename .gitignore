@@ -1,23 +1,8 @@
-# Python
-__pycache__/
-*.py[cod]
-*.egg-info/
-.eggs/
-build/
+# Derleme çıktısı (araclar/derle.ps1 üretir)
 dist/
-.pytest_cache/
-.venv/
-venv/
-env/
 
-# Uygulama ciktilari
-ayarlar.json
-olaylar.log
-*_blok*.tap
+__pycache__/
 
-# Isletim sistemi
+# İşletim sistemi
 .DS_Store
 Thumbs.db
-
-# Ornek uretici ciktisi
-ornekler/ornek_kesim.tap
