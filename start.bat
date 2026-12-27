@@ -1,0 +1,1 @@
+"C:\Program Files (x86)\Python314-32\python.exe" main.py
