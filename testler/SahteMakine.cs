@@ -43,6 +43,7 @@ public sealed class SahteMakine : IMach
         else if (k == 1021) { Reset = !Reset; if (Reset) { Donuyor = false; Durum = 0; Bekliyor = false; for (int i = 0; i < 3; i++) { Hiz[i] = Hedef[i] = 0; _adimHedef[i] = null; } } Olay("RESET " + Reset); }
         else if (k == 1000) { if (!Reset) { Durum = 1; Bekliyor = false; Satir = 0; _program = true; Olay("BASLA"); } }
         else if (k == 1001) { if (Durum == 1) Bekliyor = true; Olay("DURAKLAT"); }
+        else if (k == 1002) { Satir = 0; Olay("BASASAR"); }
         else if (k == 1003 && DurdurSagir) { }
         else if (k == 1003) { _adimHedef = new double?[3]; Durum = 0; Bekliyor = false; _program = false; Olay("DURDUR"); }
         else if (k >= 1008 && k <= 1010) { if (!Reset) Ofset[k - 1008] = Konum[k - 1008]; Olay("SIFIR " + (k - 1008)); }

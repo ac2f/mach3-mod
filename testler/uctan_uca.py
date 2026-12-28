@@ -126,6 +126,10 @@ def t_uygulama():
         kod, g = http(adres=i["src"]); en, boy = struct.unpack(">II", g[16:24]); assert kod == 200 and g[:4] == b"\x89PNG" and f"{en}x{boy}" == i["sizes"], i
     kod, g = http(adres="/"); assert kod == 200 and b"YOL.JS*/" not in g and b"uygulama.webmanifest" in g
     for k in ("/yol.js", "/index.html", "/../ayarlar.json", "/ikon-1.png", "//"): assert http(adres=k)[0] == 404, k
+def t_basasar():
+    w = WS().giris(); w.yaz("program basasar"); assert w.oku("mesaj")            # zaman damgasız: reddedilir
+    w.taze("program basla"); bekle(lambda: w.oku("durum")["satir"] > 5, ne="ilerlemedi"); w.taze("program basasar"); assert w.oku("mesaj")
+    w.yaz("program durdur"); bekle(lambda: not w.oku("durum")["mesgul"]); w.taze("program basasar"); bekle(lambda: w.oku("durum")["satir"] == 0, ne="sarmadı")
 def t_reset():
     w = WS().giris(); w.yaz("acil"); w.yaz("acil"); bekle(lambda: w.oku("durum")["reset"], ne="reset yok"); w.taze("bas 9 X +"); assert "Reset" in w.oku("mesaj")["m"]
     w.taze("resetcik"); bekle(lambda: not w.oku("durum")["reset"], ne="çıkmadı")

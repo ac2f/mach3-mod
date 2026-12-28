@@ -146,6 +146,12 @@ static class JogTest
             J.Spindle(true); M.Durum = 1; Dogru(J.Spindle(false) != null && M.Donuyor, "programda kapandi"); J.AcilDurdur(); Dogru(!M.Donuyor, "acil");
         });
         Test("spindle uymazsa uyarir", delegate { M.Donuyor = true; M.SpindleSagir = true; J.Spindle(false); Gec(4900); Dogru(Uyari.Count == 0, "erken"); Gec(300); Dogru(Uyari.Count == 1, "uyari yok"); });
+        Test("basa sarma: durunca satiri sifirlar, calisirken ve duraklatilmisken reddeder", delegate
+        {
+            M.Dugme(1000); Gec(1000); double s = M.Satir; Dogru(s > 5, "ilerlemedi"); Dogru(J.BasaSar() != null && M.Satir >= s, "calisirken sardi");
+            J.ProgramDuraklat(); Gec(100); s = M.Satir; Dogru(J.BasaSar() != null && M.Satir == s, "duraklatilmisken sardi");
+            J.ProgramDurdur(); Gec(100); Dogru(M.Satir == s, "durdurmak sifirladi"); Dogru(J.BasaSar() == null && M.Satir == 0 && Durgun(), "sarmadi");
+        });
         Test("jog varken program baslamaz, sifirlanmaz", delegate { J.Bas(1, 1, 0, 1); Dogru(J.ProgramBasla() != null && J.Sifirla(0) != null, "izin"); });
         Test("yalniz yerel ag", delegate
         { foreach (string s in "127.0.0.1 10.1.2.3 192.168.1.5 172.16.0.1 172.31.9.9".Split(' ')) Dogru(Sunucu.YerelAg(IPAddress.Parse(s)), s); foreach (string s in "8.8.8.8 172.32.0.1 192.169.1.1".Split(' ')) Dogru(!Sunucu.YerelAg(IPAddress.Parse(s)), s); });
