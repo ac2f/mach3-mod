@@ -85,23 +85,57 @@ static class JogTest
         });
         Action merkezKur = delegate { M.Konum[0] = 60; M.Konum[1] = 30; M.Konum[2] = 5; M.Ofset[0] = 10; };
         Test("merkeze gider, Z oynamaz, G91 geri gelir", delegate
-        { merkezKur(); M.Artimli = true; Dogru(J.MerkezeGit(1) == null, "red"); Gec(4000); Dogru(M.Dro(800) == 0 && M.Dro(801) == 0 && M.Konum[2] == 5 && M.Artimli && !J.MerkezeGidiyor, "varmadi"); });
+        { merkezKur(); M.Artimli = true; Dogru(J.MerkezeGit(1, true, false) == null, "red"); Gec(4000); Dogru(M.Dro(800) == 0 && M.Dro(801) == 0 && M.Konum[2] == 5 && M.Artimli && !J.MerkezeGidiyor, "varmadi"); });
         Test("merkez: Z asagidayken, resette, programda, jogda red", delegate
         {
-            merkezKur(); M.Konum[2] = 0; Dogru(J.MerkezeGit(1) != null, "Z"); M.Konum[2] = 5; M.Reset = true; Dogru(J.MerkezeGit(1) != null, "reset"); M.Reset = false;
-            M.Durum = 1; Dogru(J.MerkezeGit(1) != null, "program"); M.Durum = 0; J.Bas(1, 1, 0, 1); Dogru(J.MerkezeGit(1) != null, "jog"); Dogru(!J.MerkezeGidiyor, "gidiyor");
+            merkezKur(); M.Konum[2] = 0; Dogru(J.MerkezeGit(1, true, false) != null, "Z"); M.Konum[2] = 5; M.Reset = true; Dogru(J.MerkezeGit(1, true, false) != null, "reset"); M.Reset = false;
+            M.Durum = 1; Dogru(J.MerkezeGit(1, true, false) != null, "program"); M.Durum = 0; J.Bas(1, 1, 0, 1); Dogru(J.MerkezeGit(1, true, false) != null, "jog"); Dogru(!J.MerkezeGidiyor, "gidiyor");
         });
         Test("merkeze giderken cihaz koparsa ya da dur denirse durur", delegate
         {
             foreach (bool kop in new bool[] { true, false })
             {
-                Kur(); merkezKur(); J.MerkezeGit(1); Gec(500); Dogru(J.Bas(2, 1, 0, 1) != null && J.ProgramBasla() != null, "izin");
+                Kur(); merkezKur(); J.MerkezeGit(1, true, false); Gec(500); Dogru(J.Bas(2, 1, 0, 1) != null && J.ProgramBasla() != null, "izin");
                 J.IstemciKoptu(2); Gec(100); Dogru(J.MerkezeGidiyor, "baskasi durdurdu");
                 if (kop) J.IstemciKoptu(1); else J.HepsiniDurdur();
                 Gec(100); double x = M.Konum[0]; Gec(2500); Dogru(x > 20 && M.Konum[0] == x && !M.Reset && !J.MerkezeGidiyor, "durmadi");
             }
         });
-        Test("merkeze gidis durmazsa Reset", delegate { merkezKur(); M.Konum[0] = 500; J.MerkezeGit(1); Gec(300); M.DurdurSagir = true; J.HepsiniDurdur(); Gec(2200); Dogru(M.Reset && Uyari.Count == 1, "reset yok"); });
+        Test("merkeze gidis durmazsa Reset", delegate { merkezKur(); M.Konum[0] = 500; J.MerkezeGit(1, true, false); Gec(300); M.DurdurSagir = true; J.HepsiniDurdur(); Gec(2200); Dogru(M.Reset && Uyari.Count == 1, "reset yok"); });
+        Test("merkez Z: once XY, sonra Z; F ve G91 geri gelir", delegate
+        {
+            merkezKur(); M.Artimli = true; Dogru(J.MerkezeGit(1, true, true) == null, "red");
+            for (int i = 0; i < 400 && J.MerkezeGidiyor; i++) { Gec(25); if (M.Konum[2] != 5) Dogru(M.Dro(800) == 0 && M.Dro(801) == 0, "Z erken indi"); }
+            Dogru(M.Dro(802) == 0 && M.Dro(800) == 0 && M.Dro(801) == 0 && M.F == 2400 && M.Artimli && !J.MerkezeGidiyor, "varmadi");
+        });
+        Test("merkez Z: yolda durdurulursa Z hic inmez", delegate
+        { merkezKur(); J.MerkezeGit(1, true, true); Gec(500); J.HepsiniDurdur(); Gec(5000); Dogru(M.Konum[2] == 5 && !J.MerkezeGidiyor && !M.Reset, "indi " + M.Konum[2]); });
+        Test("merkez Z: XY'ye varilamazsa Z inmez", delegate
+        { merkezKur(); J.MerkezeGit(1, true, true); Gec(500); M.Dugme(1003); Gec(5000); Dogru(M.Konum[2] == 5 && Uyari.Count == 1 && !J.MerkezeGidiyor, "indi"); });
+        Test("merkez yalniz Z: XY oynamaz, Z sifirin altindan da cikar", delegate
+        { merkezKur(); M.Konum[2] = -3; Dogru(J.MerkezeGit(1, false, true) == null, "red"); Gec(3000); Dogru(M.Konum[2] == 0 && M.Konum[0] == 60 && M.Konum[1] == 30, "konum"); Dogru(J.MerkezeGit(1, false, false) != null, "bos secim"); });
+        Test("hizlandirma: jog durmadan hizlanir, birakinca eski hiza doner", delegate
+        {
+            M.JogYuzde = 5; J.Bas(1, 1, 0, 1); Gec(500, 1); double v = M.Hiz[0]; Dogru(v > 6 && v < 7, "yavas hiz " + v);
+            for (int i = 0; i < 6; i++) { J.HizliBas(1); Gec(100, 1); Dogru(M.Hiz[0] >= v, "yavasladi"); }
+            Dogru(M.Hiz[0] > 133 && J.AyarliHiz == 5, "hizlanmadi"); J.HizliBirak(1); Gec(600, 1); Dogru(Math.Abs(M.Hiz[0] - v) < 0.01 && M.JogYuzde == 5, "geri donmedi");
+            J.Birak(1, 1); Gec(600); Dogru(Durgun() && !M.Reset, "durmadi");
+        });
+        Test("hizlandirma: susma, kopma ve durdurmada eski hiz geri gelir", delegate
+        {
+            for (int k = 0; k < 3; k++)
+            {
+                Kur(); M.JogYuzde = 5; J.HizliBas(1); J.HizliBirak(2); Dogru(M.JogYuzde == 100, "baskasi birakti");
+                if (k == 0) Gec(550); else if (k == 1) J.IstemciKoptu(1); else J.HepsiniDurdur();
+                Dogru(M.JogYuzde == 5 && !J.Hizli && Durgun(), "geri gelmedi " + k);
+            }
+        });
+        Test("hiz kaydiricisi suren jog'a etki eder, birakilani baslatmaz", delegate
+        {
+            M.JogYuzde = 10; J.Bas(1, 1, 1, -1); Gec(300, 1); J.HizAyarla(50); Gec(500, 1); Dogru(Math.Abs(M.Hiz[1] + 66.65) < 0.1, "" + M.Hiz[1]);
+            J.HizliBas(1); J.HizAyarla(20); Dogru(M.JogYuzde == 100, "hizliyken yazdi"); J.HizliBirak(1); Dogru(M.JogYuzde == 20, "20 degil");
+            J.Birak(1, 1); J.HizliBas(1); J.HizAyarla(90); J.HizliBirak(1); Gec(700); Dogru(Durgun() && !J.JogVar, "yeniden basladi");
+        });
         Test("kesim hizi program calisirken degisir", delegate
         { M.Durum = 1; Dogru(J.KesimHizi(150) == null && M.Kesim == 150, "yazilmadi"); Dogru(J.KesimHizi(0) != null && J.KesimHizi(251) != null && J.KesimHizi(double.NaN) != null && M.Kesim == 150, "sinir"); });
         Test("spindle acilir kapanir, tekrar komut ters cevirmez", delegate

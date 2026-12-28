@@ -26,9 +26,10 @@ derleme Windows'la gelen .NET 4 ile yapılır.
 |---|---|
 | **Sürekli** | Düğmeyi basılı tuttukça gider, bırakınca Mach3'ün kendi ivmesiyle durur. İki eksene birden basılabilir. |
 | **0,01 / 0,1 / 1 / 10** | Her dokunuşta o kadar mm gider. |
-| **Hız** | Mach3'ün *Slow Jog Rate* yüzdesidir; ikisi birlikte değişir. |
+| **Hızlı** | Okların ortasında. Basılı tutarken jog %100 hızla gider, bırakınca ayarlı hıza döner. Bilgisayarda Shift tuşu aynı işi yapar. |
+| **Hız** | Jog sürerken de etki eder. Mach3'ün *Slow Jog Rate* yüzdesidir; ikisi birlikte değişir. |
 | **İş koordinatı** | Değere dokunup elle yazın. Eksen oynamaz; bulunduğu yerin iş koordinatı değişir. Yanındaki **Makine** koordinatı aynı kalır. |
-| **Merkeze git** | İş sıfırına (X0 Y0) hızlı gider. **Z oynamaz**; iş Z'si 0 ya da altındaysa başlamaz. Bağlantı koparsa ya da ekran kapanırsa durur. |
+| **Merkeze git** | İş sıfırına gider; X Y, Z ya da ikisi birden seçilir. X Y hızlı gider, iş Z'si 0 ya da altındaysa başlamaz. Z seçilirse en son, X0 Y0'a varılınca F600 ile iner. Bağlantı koparsa ya da ekran kapanırsa durur. |
 | **Program** | Mach3'te yüklü dosyanın takım yolu, takımın canlı yeri ve biten kısım (yeşil). Parmakla kaydırılır, büyütülür. |
 | **Kesim hızı** | Programdaki F'nin yüzdesi (Feed Rate Override, %1-250). Kesim sürerken de değişir. |
 | **Sıfırla** | O eksenin iş sıfırını bulunduğu yere alır. |
@@ -80,6 +81,7 @@ Mach3 kodları **R2.63**'ün `Mach3.exe` dosyasından okunarak doğrulandı. Şa
 * İş DRO'suna (`800`-`802`) yazmak `G10 L2` çalıştırır: eksen oynamaz.
 * Mach3'ün *Go To Zero*'su X, Y ve Z'yi birlikte sıfıra götürür; kullanılmaz.
 * Düğme `110` spindle'ı aç/kapa yapar; LED `11` döndüğünü gösterir.
+* Hareket kartı jog hızını yalnızca `JogOn`'da okur; süren jog'da `JogOn` yinelenince eksen durmadan yeni hıza geçer.
 * LED `803`'ün adı *Idle* ama makine **meşgulken** yanar.
 * Kip Adım'dayken ya da Ctrl basılıyken "jog kapat" hareket kartına iletilmez.
 * `InitControl` **1** dönmelidir. 0 dönen eklentiyi Mach3 hareket kartı sayar

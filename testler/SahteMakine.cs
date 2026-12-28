@@ -21,12 +21,14 @@ public sealed class SahteMakine : IMach
     const double Ivme = 600;
 
     public bool Donuyor, SpindleSagir;
-    public bool Artimli, DurdurSagir; public double Kesim = 100;
+    public bool Artimli, DurdurSagir; public double Kesim = 100, F = 2400;
     public void Mdi(string s)
     {
         Olay("MDI " + s);
         if (s == "G91") Artimli = true;
         else if (s == "G90G0X0Y0") { Artimli = false; for (int i = 0; i < 2; i++) _adimHedef[i] = Ofset[i]; Durum = 1; }
+        else if (s == "G90G1Z0F600") { Artimli = false; F = 600; _adimHedef[2] = Ofset[2]; Durum = 1; }
+        else if (s[0] == 'F') F = double.Parse(s.Substring(1), System.Globalization.CultureInfo.InvariantCulture);
         else throw new Exception("beklenmeyen MDI: " + s);
     }
 
@@ -88,7 +90,7 @@ public sealed class SahteMakine : IMach
         if (k == 816) return Math.Floor(Satir);
         if (k == 828) return AdimBoyu;
         if (k == 821) return Kesim;
-        if (k == 818) return 2400;
+        if (k == 818) return F;
         if (k == 817) return 18000;
         if (k == 813) return Durum == 1 && !Bekliyor ? 24 * Kesim : 0;
         return 0;

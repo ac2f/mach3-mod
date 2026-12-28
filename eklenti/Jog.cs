@@ -167,6 +167,7 @@ namespace Mach3Uzaktan
         public void IstemciKoptu(int istemci)
         {
             if (_merkezde && _merkezIstemci == istemci) MerkezDurdur();
+            HizliBirak(istemci);
             for (int i = 0; i < Eksen; i++)
             {
                 if (_e[i].BIstemci == istemci) _e[i].Bekleyen = false;
@@ -182,6 +183,7 @@ namespace Mach3Uzaktan
                 _e[i].Bekleyen = false;
                 if (_e[i].Hal == Hal.Gidiyor) Kapat(i);
             }
+            if (_hizli) HizliBitir();
         }
 
         void Kapat(int eksen)
@@ -199,6 +201,48 @@ namespace Mach3Uzaktan
             // ekrandan kipi değiştirmiş olabilir; her seferinde Sürekli'ye al.
             _m.Dugme(Kod.KipSurekli);
             _m.Dugme(Kod.JogKapat + eksen);
+        }
+
+        // ---- geçici hızlandırma (Shift gibi) ------------------------------
+        bool _hizli;
+        int _hizliIstemci;
+        long _hizliSes;
+        double _hizliEski;
+        /// <summary>Kullanıcının ayarladığı hız; hızlandırma sürerken de değişmez.</summary>
+        public double AyarliHiz { get { return _hizli ? _hizliEski : _m.Dro(Kod.DroHiz); } }
+        public bool Hizli { get { return _hizli; } }
+
+        /// <summary>Düğme basılıyken yinelenerek çağrılır; ses kesilirse eski hıza dönülür.</summary>
+        public void HizliBas(int istemci)
+        {
+            if (_hizli) { if (_hizliIstemci == istemci) _hizliSes = _saat(); return; }
+            _hizliEski = _m.Dro(Kod.DroHiz);
+            _hizli = true; _hizliIstemci = istemci; _hizliSes = _saat();
+            _m.DroYaz(Kod.DroHiz, 100);
+            HiziUygula();
+        }
+
+        public void HizliBirak(int istemci) { if (_hizli && _hizliIstemci == istemci) HizliBitir(); }
+
+        void HizliBitir()
+        {
+            _hizli = false;
+            if (Math.Abs(_m.Dro(Kod.DroHiz) - 100) < 0.01) _m.DroYaz(Kod.DroHiz, _hizliEski);   // ekrandan değiştirildiyse dokunma
+            HiziUygula();
+        }
+
+        /// <summary>
+        /// Hareket kartı hızı yalnızca JogOn'da okur. Süren jog'da JogOn yinelenince eksen
+        /// durmadan, kendi ivmesiyle yeni hıza geçer (UsbMove 10003810: yalnız hedef hız değişir).
+        /// </summary>
+        void HiziUygula()
+        {
+            for (int i = 0; i < Eksen; i++)
+                if (_e[i].Hal == Hal.Gidiyor)
+                {
+                    _m.Dugme(Kod.KipSurekli);
+                    _m.Dugme(Kod.JogArti + 2 * i + (_e[i].Yon < 0 ? 1 : 0));
+                }
         }
 
         // ---- adım --------------------------------------------------------
@@ -231,27 +275,38 @@ namespace Mach3Uzaktan
         }
 
         // ---- merkeze gönderme --------------------------------------------
-        bool _merkezde, _merkezBasladi, _merkezDuruyor;
+        const string ZIndir = "G90G1Z0F600";     // yavaş: Z0 çoğunlukla malzeme yüzeyidir
+        bool _merkezde, _merkezBasladi, _merkezDuruyor, _merkezZ;
         int _merkezIstemci;
         long _merkezAni, _merkezDurmaAni;
         public bool MerkezeGidiyor { get { return _merkezde; } }
 
         /// <summary>
-        /// İş sıfırına (X0 Y0) gider, Z OYNAMAZ. Mach3'ün kendi "Go To Zero"su X, Y ve Z'yi
+        /// İş sıfırına gider: X Y, istenirse Z. Z her zaman EN SON ve ancak X0 Y0'a varıldığı
+        /// doğrulanınca iner; durdurulursa hiç inmez (Mach3 kuyruğuna önceden konmaz). Mach3'ün kendi "Go To Zero"su X, Y ve Z'yi
         /// birlikte sıfıra götürür (takım malzemeye dalabilir); bu yüzden kullanılmaz.
         /// </summary>
-        public string MerkezeGit(int istemci)
+        public string MerkezeGit(int istemci, bool xy, bool z)
         {
+            if (!xy && !z) return "Gidilecek eksen seçilmedi.";
             string engel = Engel();
             if (engel != null) return engel;
             if (JogVar || _adimda || _merkezde) return "Eksenlerin durmasını bekleyin.";
             foreach (bool b in _konumBekliyor) if (b) return "Koordinat henüz işleniyor, tekrar deneyin.";
-            if (!(_m.Dro(Kod.DroIs + 2) > 0)) return "İş Z'si 0 ya da altında. Önce Z'yi malzemenin üstüne kaldırın.";
-            bool artimli = _m.Led(Kod.LedArtimli);
-            _merkezde = true; _merkezBasladi = _merkezDuruyor = false; _merkezIstemci = istemci; _merkezAni = _saat();
-            _m.Mdi("G90G0X0Y0");
-            if (artimli) _m.Mdi("G91");
+            if (xy && !(_m.Dro(Kod.DroIs + 2) > 0)) return "İş Z'si 0 ya da altında. Önce Z'yi malzemenin üstüne kaldırın.";
+            _merkezde = true; _merkezDuruyor = false; _merkezIstemci = istemci; _merkezZ = xy && z;
+            MerkezHareket(xy ? "G90G0X0Y0" : ZIndir);
             return null;
+        }
+
+        void MerkezHareket(string satir)
+        {
+            bool artimli = _m.Led(Kod.LedArtimli);
+            double f = _m.Dro(Kod.DroF);
+            _merkezBasladi = false; _merkezAni = _saat();
+            _m.Mdi(satir);
+            if (artimli) _m.Mdi("G91");
+            if (satir == ZIndir && f > 0) _m.Mdi("F" + f.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture));   // programın F'si değişmesin
         }
 
         void MerkezDurdur()
@@ -266,7 +321,15 @@ namespace Mach3Uzaktan
             if (!_merkezde) return;
             bool mesgul = Mesgul;
             if (mesgul) _merkezBasladi = true;
-            if (reset || (!mesgul && (_merkezBasladi || t - _merkezAni > 1500))) { _merkezde = false; return; }
+            if (reset) { _merkezde = false; return; }
+            if (!mesgul && (_merkezBasladi || t - _merkezAni > 1500))
+            {
+                if (!_merkezZ || _merkezDuruyor) { _merkezde = false; return; }
+                _merkezZ = false;
+                if (Math.Abs(_m.Dro(Kod.DroIs)) < 0.05 && Math.Abs(_m.Dro(Kod.DroIs + 1)) < 0.05) MerkezHareket(ZIndir);
+                else { _merkezde = false; _uyar("X0 Y0'a varılamadı, Z indirilmedi."); }
+                return;
+            }
             if (_merkezDuruyor && t - _merkezDurmaAni > DurmadiMs)
             {
                 _merkezde = false;
@@ -279,7 +342,9 @@ namespace Mach3Uzaktan
         public string HizAyarla(double yuzde)
         {
             if (!(yuzde >= 1 && yuzde <= 100)) return "Hız %1 ile %100 arasında olmalı.";
+            if (_hizli) { _hizliEski = yuzde; return null; }
             _m.DroYaz(Kod.DroHiz, yuzde);
+            HiziUygula();
             return null;
         }
 
@@ -402,6 +467,7 @@ namespace Mach3Uzaktan
             if (_adimda && t - _adimAni > 150 && !Mesgul) _adimda = false;
             MerkezDenetle(t, reset);
             SpindleDenetle(t, reset);
+            if (_hizli && t - _hizliSes > KalpAtisiMs) HizliBitir();
             bool program = ProgramCalisiyor;
 
             for (int i = 0; i < Eksen; i++)

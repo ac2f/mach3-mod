@@ -268,7 +268,13 @@ namespace Mach3Uzaktan
                     case "hiz": hata = _jog.HizAyarla(Ondalik(p[1])); break;
                     case "sifirla": hata = _jog.Sifirla(EksenNo(p[1])); break;
                     case "konum": hata = _jog.KonumYaz(EksenNo(p[1]), Ondalik(p[2])); break;
-                    case "merkez": Gunluk.Yaz("Merkeze gönder: " + i.Ip); hata = _jog.MerkezeGit(i.No); break;
+                    case "merkez":
+                        if (p[1] != "xy" && p[1] != "z" && p[1] != "xyz") { hata = "Bilinmeyen komut."; break; }
+                        Gunluk.Yaz("Merkeze gönder " + p[1] + ": " + i.Ip);
+                        hata = _jog.MerkezeGit(i.No, p[1] != "z", p[1] != "xy"); break;
+                    case "hizli":
+                        if (p[1] == "1") _jog.HizliBas(i.No); else if (p[1] == "0") _jog.HizliBirak(i.No); else hata = "Bilinmeyen komut.";
+                        break;
                     case "spindle": hata = Spindle(p[1], i); break;
                     case "kesim": hata = _jog.KesimHizi(Ondalik(p[1])); break;
                     case "acil": _jog.AcilDurdur(); Gunluk.Yaz("ACİL DURDUR: " + i.Ip); break;
@@ -369,7 +375,8 @@ namespace Mach3Uzaktan
             for (int i = 0; i < 3; i++) s.Append(i > 0 ? "," : "").Append(Mm(Kod.DroMakine + i));
             s.Append("],\"jog\":[");
             for (int i = 0; i < 3; i++) s.Append(i > 0 ? "," : "").Append(Bool(_jog.Hareketli(i)));
-            s.Append("],\"hiz\":").Append(M.Dro(Kod.DroHiz).ToString("0.#", CultureInfo.InvariantCulture));
+            s.Append("],\"hiz\":").Append(_jog.AyarliHiz.ToString("0.#", CultureInfo.InvariantCulture));
+            s.Append(",\"hizli\":").Append(Bool(_jog.Hizli));
             s.Append(",\"reset\":").Append(Bool(M.Led(Kod.LedReset)));
             s.Append(",\"mesgul\":").Append(Bool(_jog.ProgramCalisiyor));
             s.Append(",\"bekliyor\":").Append(Bool(M.Led(Kod.LedBekliyor)));

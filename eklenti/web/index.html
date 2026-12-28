@@ -44,6 +44,8 @@ input[type=range]{flex:1;accent-color:var(--vurgu);height:34px;margin:0;min-widt
 #jog button.basili{background:var(--vurgu);border-color:var(--vurgu);color:var(--koyu)}
 #jog .orta{display:flex;align-items:center;justify-content:center;text-align:center;color:var(--soluk);font-size:14px}
 #jog #merkez{font-size:14px;font-weight:600;line-height:1.2;padding:0 2px;touch-action:manipulation}
+#jog #hizli{grid-area:2/2;font-size:15px;border-color:var(--vurgu);color:var(--vurgu);padding:0 2px}#jog #hizli.basili{color:var(--koyu)}
+#kagitsecim{display:grid;grid-template-columns:1fr 1fr;gap:8px}#kagitsecim label{display:flex;align-items:center;gap:12px;min-height:52px;padding:0 14px;border:1px solid var(--cizgi);border-radius:10px;font-weight:600}#kagitsecim input{width:24px;height:24px;accent-color:var(--vurgu)}
 #kesim{display:grid;grid-template-columns:1fr 54px 76px 54px;gap:8px;align-items:center}
 #kesim button{padding:0;font-weight:700;font-size:18px}#kesim small{display:block;color:var(--soluk);font-variant-numeric:tabular-nums}#kesim span{line-height:1.2}
 #yolkutu{display:flex;flex-direction:column;gap:8px;height:max(250px,calc(100dvh - 410px))}
@@ -153,6 +155,7 @@ input[type=range]{flex:1;accent-color:var(--vurgu);height:34px;margin:0;min-widt
 <div id="kagit" hidden><form role="dialog" aria-modal="true" aria-labelledby="kagitbaslik">
   <h2 id="kagitbaslik"></h2><p id="kagityazi"></p>
   <div id="kagitsayi"><button type="button" id="kagitisaret" aria-label="İşareti değiştir">±</button><input id="kagitdeger" inputmode="decimal" autocomplete="off" aria-labelledby="kagitbaslik"></div>
+  <div id="kagitsecim"><label><input type="checkbox" id="git_xy">X ve Y</label><label><input type="checkbox" id="git_z">Z</label></div>
   <div class="iki"><button type="button" id="kagitkapat">Vazgeç</button><button class="ana" id="kagittamam"></button></div>
 </form></div>
 <div id="mesaj" role="alert" hidden></div>
@@ -212,7 +215,16 @@ function birak(p){
   const b=basmalar.get(p); if(!b) return;
   basmalar.delete(p); b.d.classList.remove("basili"); gonder("birak "+b.no);
 }
-function hepsiniBirak(){ for(const p of [...basmalar.keys()]) birak(p) }
+// ---- basılı tutarken tam hız: ekrandaki Hızlı düğmesi ya da bilgisayarda Shift ----
+let hizliAcik=false;
+function hizliYap(b){
+  if(b&&(!bagli||adim||$("kumanda").hidden)) return;
+  if(b===hizliAcik) return; hizliAcik=b; gonder("hizli "+(b?1:0)); const d=$("hizli"); if(d) d.classList.toggle("basili",b);
+}
+setInterval(()=>{ if(hizliAcik) gonder("hizli 1") },100);
+addEventListener("keydown",o=>{ if(o.key==="Shift"&&!o.repeat) hizliYap(true) });
+addEventListener("keyup",o=>{ if(o.key==="Shift") hizliYap(false) });
+function hepsiniBirak(){ hizliYap(false); for(const p of [...basmalar.keys()]) birak(p) }
 setInterval(()=>{ if(basmalar.size) gonder("canli "+[...basmalar.values()].map(b=>b.no).join(" ")) },100);
 function jogDugme(eksen,yon,sutun,satir){
   const d=document.createElement("button");
@@ -241,7 +253,13 @@ function kur(){
   k.replaceChildren(...[0,...ayar.adimlar].map(a=>{
     const b=document.createElement("button"); b.textContent=a?String(a).replace(".",","):"Sürekli"; if(!a) b.style.flex="1.7";
     b.setAttribute("aria-pressed",a===adim); b.onclick=()=>{ adim=a; kur() }; return b }));
-  const orta=document.createElement("div"); orta.className="orta"; orta.style.gridArea="2/2"; orta.textContent=adim?String(adim).replace(".",",")+" mm":"basılı tut";
+  let orta;
+  if(adim){ orta=document.createElement("div"); orta.className="orta"; orta.style.gridArea="2/2"; orta.textContent=String(adim).replace(".",",")+" mm" }
+  else{
+    orta=document.createElement("button"); orta.id="hizli"; orta.textContent="Hızlı"; orta.setAttribute("aria-label","Basılı tutarken tam hız");
+    orta.onpointerdown=o=>{ if(o.button) return; o.preventDefault(); try{ orta.setPointerCapture(o.pointerId) }catch(e){} hizliYap(true); titre() };
+    orta.onpointerup=orta.onpointercancel=orta.onlostpointercapture=()=>hizliYap(false); orta.oncontextmenu=o=>o.preventDefault();
+  }
   const merkez=document.createElement("button"); merkez.id="merkez"; merkez.textContent="Merkeze git"; merkez.style.gridArea="2/5"; merkez.onclick=merkezSor;
   j.replaceChildren(
     jogDugme("Y",ty?"-":"+",2,1), jogDugme("Y",ty?"+":"-",2,3),
@@ -264,13 +282,13 @@ EKSEN.forEach(e=>{
 let kagitta=null;
 function kagit(k){
   if(!durum) return; hepsiniBirak(); $("mesaj").hidden=true; kagitta=k; $("kagitbaslik").textContent=k.baslik; $("kagittamam").textContent=k.tamam;
-  $("kagitsayi").hidden=!k.sinir; $("kagitisaret").hidden=k.sinir&&k.sinir[0]>=0; $("kagitsayi").style.gridTemplateColumns=$("kagitisaret").hidden?"1fr":"";
+  $("kagitsayi").hidden=!k.sinir; $("kagitsecim").hidden=!k.secim; $("git_xy").checked=true; $("git_z").checked=false; $("kagitisaret").hidden=k.sinir&&k.sinir[0]>=0; $("kagitsayi").style.gridTemplateColumns=$("kagitisaret").hidden?"1fr":"";
   $("kagit").hidden=false; kagitYaz();
   if(k.sinir){ $("kagitdeger").value=String(+k.deger.toFixed(3)).replace(".",","); $("kagitdeger").focus(); $("kagitdeger").select() }
 }
 function kagitYaz(){ if(kagitta) $("kagityazi").textContent=typeof kagitta.yazi==="function"?kagitta.yazi():kagitta.yazi }
 function kagitKapat(){ kagitta=null; $("kagit").hidden=true; $("kagitdeger").blur() }
-$("kagitkapat").onclick=kagitKapat;
+$("kagitkapat").onclick=kagitKapat; $("git_xy").onchange=$("git_z").onchange=kagitYaz;
 $("kagit").onpointerdown=o=>{ if(o.target===$("kagit")) kagitKapat() };
 addEventListener("keydown",o=>{ if(o.key==="Escape") kagitKapat() });
 $("kagitisaret").onclick=()=>{ const g=$("kagitdeger"), s=g.value.trim(); g.value=s[0]==="-"?s.slice(1):"-"+s; g.focus() };
@@ -283,8 +301,10 @@ $("kagit").firstElementChild.onsubmit=o=>{
   kagitKapat(); k.yap(v);
 };
 function merkezSor(){
-  kagit({baslik:"Merkeze git (X0 Y0)",tamam:"Git",yap:()=>gonderTaze("merkez"),
-    yazi:()=>"X "+sayi(Math.abs(durum.is[0]))+" mm, Y "+sayi(Math.abs(durum.is[1]))+" mm yol gidecek, hızlı hareketle. Z oynamaz; iş Z'si şu an "+sayi(durum.is[2])+". Takım, malzemenin ve bağlamaların üstünde mi?"});
+  kagit({baslik:"Merkeze git",tamam:"Git",secim:true,yap:()=>{ const xy=$("git_xy").checked, z=$("git_z").checked;
+      if(!xy&&!z) return mesaj("Gidilecek eksen seçilmedi."); gonderTaze("merkez "+(xy?"xy":"")+(z?"z":"")) },
+    yazi:()=>{ const xy=$("git_xy").checked, z=$("git_z").checked, u=i=>sayi(Math.abs(durum.is[i]))+" mm";
+      return (xy?"X "+u(0)+", Y "+u(1)+" gidecek, hızlı hareketle. ":"")+(z?(xy?"Varınca ":"")+"Z "+u(2)+(durum.is[2]>=0?" İNECEK":" kalkacak")+", yavaşça: uç iş Z0'ına, çoğunlukla malzeme yüzeyine değer. ":"Z oynamaz; iş Z'si şu an "+sayi(durum.is[2])+". ")+"Yol ve takımın altı boş mu?" }});
 }
 
 // ---- jog / takım yolu görünümü ----
@@ -319,7 +339,7 @@ function ciz(){
     s.style.opacity=taze?1:.45;
   });
   const serbest=taze&&!durum.reset&&!durum.mesgul, oynuyor=taze&&durum.jog.some(Boolean);
-  document.querySelectorAll("#jog button").forEach(b=>b.disabled=!serbest&&!b.classList.contains("basili"));
+  document.querySelectorAll("#jog [data-jog]").forEach(b=>b.disabled=!serbest&&!b.classList.contains("basili"));
   if($("merkez")) $("merkez").disabled=!serbest||oynuyor;
   $("kesimeksi").disabled=$("kesimarti").disabled=$("kesimyuzde").disabled=!taze;
   if(durum){ if(performance.now()-kesimElde>1000) kesim=durum.kesim; $("kesimyuzde").textContent="%"+kesim; $("gercek").textContent=(taze&&durum.mesgul?durum.gercek:"F "+durum.f)+" mm/dk" }
