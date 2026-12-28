@@ -364,7 +364,7 @@ function ciz(){
     s.querySelector(".is").textContent=sayi(durum.is[i]); s.querySelector(".makine").textContent=sayi(durum.makine[i]);
     s.style.opacity=taze?1:.45;
   });
-  const serbest=taze&&!durum.reset&&!durum.mesgul, oynuyor=taze&&durum.jog.some(Boolean);
+  const serbest=taze&&!durum.reset&&!durum.mesgul&&!durum.merkez, oynuyor=taze&&durum.jog.some(Boolean);
   document.querySelectorAll("#jog [data-jog]").forEach(b=>b.disabled=!serbest&&!b.classList.contains("basili"));
   if($("merkez")) $("merkez").disabled=!serbest||oynuyor;
   $("kesimeksi").disabled=$("kesimarti").disabled=$("kesimyuzde").disabled=!taze;

@@ -22,12 +22,15 @@ public sealed class SahteMakine : IMach
 
     public bool Donuyor, SpindleSagir;
     public bool Artimli, DurdurSagir; public double Kesim = 100, F = 2400;
+    // Gerçek Mach3'te görüldü (olaylar.log): MDI'da meşgul lambası önce ~50 ms yanıp SÖNER, eksenler sonra kalkar.
+    public double MdiGecikme = 0.2; double _mdiSure; Action _mdiHareket; bool _mdiYanik;
+    void MdiKalk(Action a) { _mdiHareket = a; _mdiSure = 0; _mdiYanik = true; }
     public void Mdi(string s)
     {
         Olay("MDI " + s);
         if (s == "G91") Artimli = true;
-        else if (s == "G90G0X0Y0") { Artimli = false; for (int i = 0; i < 2; i++) _adimHedef[i] = Ofset[i]; Durum = 1; }
-        else if (s == "G90G1Z0F600") { Artimli = false; F = 600; _adimHedef[2] = Ofset[2]; Durum = 1; }
+        else if (s == "G90G0X0Y0") { Artimli = false; MdiKalk(delegate { for (int i = 0; i < 2; i++) _adimHedef[i] = Ofset[i]; Durum = 1; }); }
+        else if (s == "G90G1Z0F600") { Artimli = false; F = 600; MdiKalk(delegate { _adimHedef[2] = Ofset[2]; Durum = 1; }); }
         else if (s[0] == 'F') F = double.Parse(s.Substring(1), System.Globalization.CultureInfo.InvariantCulture);
         else throw new Exception("beklenmeyen MDI: " + s);
     }
@@ -40,7 +43,7 @@ public sealed class SahteMakine : IMach
         else if (k == 110) { if (!SpindleSagir) Donuyor = !Donuyor; Olay("SPINDLE " + Donuyor); }
         else if (k >= 307 && k <= 312) JogOn((k - 307) / 2, (k - 307) % 2 == 0 ? 1 : -1);
         else if (k >= 334 && k <= 336) JogOff(k - 334);
-        else if (k == 1021) { Reset = !Reset; if (Reset) { Donuyor = false; Durum = 0; Bekliyor = false; for (int i = 0; i < 3; i++) { Hiz[i] = Hedef[i] = 0; _adimHedef[i] = null; } } Olay("RESET " + Reset); }
+        else if (k == 1021) { Reset = !Reset; if (Reset) { Donuyor = false; _mdiHareket = null; _mdiYanik = false; Durum = 0; Bekliyor = false; for (int i = 0; i < 3; i++) { Hiz[i] = Hedef[i] = 0; _adimHedef[i] = null; } } Olay("RESET " + Reset); }
         else if (k == 1000) { if (!Reset) { Durum = 1; Bekliyor = false; Satir = 0; _program = true; Olay("BASLA"); } }
         else if (k == 1001) { if (Durum == 1) Bekliyor = true; Olay("DURAKLAT"); }
         else if (k == 1002) { Satir = 0; Olay("BASASAR"); }
@@ -67,6 +70,12 @@ public sealed class SahteMakine : IMach
     public void Ilerle(double dt)
     {
         bool adimVar = false, bitti = false;
+        if (_mdiHareket != null)
+        {
+            _mdiSure += dt;
+            if (_mdiSure > 0.05) _mdiYanik = false;
+            if (_mdiSure > MdiGecikme) { Action a = _mdiHareket; _mdiHareket = null; a(); }
+        }
         if (_program && Durum == 1 && !Bekliyor) Satir += 40 * dt;
         for (int i = 0; i < 3; i++)
         {
@@ -108,7 +117,7 @@ public sealed class SahteMakine : IMach
         if (k == 800) return Reset;
         if (k == 49) return Artimli;
         if (k == 11) return Donuyor;
-        if (k == 803) return Durum != 0;
+        if (k == 803) return Durum != 0 || _mdiYanik;
         if (k == 804) return Durum == 1;
         if (k == 805) return Bekliyor;
         if (k == 819) return Kip == 1;

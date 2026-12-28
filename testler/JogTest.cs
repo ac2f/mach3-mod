@@ -108,6 +108,19 @@ static class JogTest
             for (int i = 0; i < 400 && J.MerkezeGidiyor; i++) { Gec(25); if (M.Konum[2] != 5) Dogru(M.Dro(800) == 0 && M.Dro(801) == 0, "Z erken indi"); }
             Dogru(M.Dro(802) == 0 && M.Dro(800) == 0 && M.Dro(801) == 0 && M.F == 2400 && M.Artimli && !J.MerkezeGidiyor, "varmadi");
         });
+        Test("merkez: yavas kalkista da Z en son gider, kopunca ve kalkistan once durdurulunca durur", delegate
+        {
+            foreach (double g in new double[] { 0.06, 0.4, 1.2 })
+            {
+                Kur(); merkezKur(); M.MdiGecikme = g; J.MerkezeGit(1, true, true);
+                for (int i = 0; i < 600 && J.MerkezeGidiyor; i++) { Gec(25); if (M.Konum[2] != 5) Dogru(M.Dro(800) == 0 && M.Dro(801) == 0, "Z erken " + g); }
+                Dogru(M.Dro(800) == 0 && M.Dro(802) == 0 && Uyari.Count == 0, "varmadi " + g);
+                Kur(); merkezKur(); M.MdiGecikme = g; J.MerkezeGit(1, true, true); Gec((int)(g * 1000) + 500); Dogru(J.MerkezeGidiyor, "erken bitti " + g);
+                J.IstemciKoptu(1); Gec(100); double x = M.Konum[0]; Gec(3000); Dogru(x > 20 && M.Konum[0] == x && M.Konum[2] == 5 && !M.Reset && !J.MerkezeGidiyor, "kopunca durmadi " + g);
+            }
+            Kur(); merkezKur(); J.MerkezeGit(1, true, true); Gec(100); Dogru(J.Bas(2, 1, 0, 1) != null, "arada jog"); J.HepsiniDurdur(); Gec(1000); double k = M.Konum[0]; Gec(3000);
+            Dogru(M.Konum[0] == k && k > 40 && M.Konum[2] == 5 && !M.Reset && !J.MerkezeGidiyor, "kalkistan once durmadi " + k);
+        });
         Test("merkez Z: yolda durdurulursa Z hic inmez", delegate
         { merkezKur(); J.MerkezeGit(1, true, true); Gec(500); J.HepsiniDurdur(); Gec(5000); Dogru(M.Konum[2] == 5 && !J.MerkezeGidiyor && !M.Reset, "indi " + M.Konum[2]); });
         Test("merkez Z: XY'ye varilamazsa Z inmez", delegate
