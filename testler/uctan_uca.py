@@ -77,7 +77,7 @@ def t_girissiz():
     WS().giris()
 def t_bozuk():
     w = WS().giris(); n0 = len(olaylar())
-    for m in ("bas", "bas x X +", "bas 1 Q +", "adim X + NaN", "adim X + 1e9", "adim X + 0,1", "hiz -5", "ayar {", "ayar null", "a" * 3000, "sifirla", "program x"):
+    for m in ("bas", "bas x X +", "bas 1 Q +", "adim X + NaN", "adim X + 1e9", "adim X + 0,1", "hiz -5", "ayar {", "ayar null", "a" * 3000, "sifirla", "program x", "konum X", "konum X abc", "konum X 1,5", "konum Q 1", "konum X 1e9", "kesim 0", "kesim 999", "merkezz"):
         w.yaz(m); assert w.oku("mesaj"), m
         w.taze(m); assert w.oku("mesaj"), m
     assert len(olaylar()) == n0, olaylar()[n0:]
@@ -86,10 +86,31 @@ def t_adim():
 def t_bayat():
     """Wi-Fi takılıp açılınca biriken komutlar tezgâhı oynatmamalı; durdurma her zaman geçmeli."""
     w = WS().giris(); durdu(w); an = w.oku("durum")["an"]; time.sleep(1.8); n0 = len(olaylar())
-    for m in ("bas 1 X +", "adim X + 10", "sifirla X", "program basla", "resetcik"):
+    for m in ("bas 1 X +", "adim X + 10", "sifirla X", "konum X 5", "merkez", "kesim 50", "program basla", "resetcik"):
         w.yaz(f"{m} @{an}"); assert "geç" in w.oku("mesaj")["m"], m
     time.sleep(.2); assert len(olaylar()) == n0, olaylar()[n0:]
     w.taze("bas 2 X +"); time.sleep(.1); w.yaz("dur"); assert not any(durdu(w)["jog"])
+def t_konum():
+    w = WS().giris(); once = durdu(w); w.taze("konum X -12.5"); time.sleep(.3); w.b = b""; d = w.oku("durum")
+    assert d["is"][0] == -12.5 and d["makine"] == once["makine"], d
+def t_merkez():
+    w = WS().giris(); d = durdu(w)
+    if d["is"][2] <= 0: w.taze("merkez"); assert "Z" in w.oku("mesaj")["m"]
+    w.taze("konum Z 5"); time.sleep(.2); w.taze("konum X 20"); time.sleep(.2); w.taze("konum Y -6"); time.sleep(.2); w.taze("merkez")
+    bekle(lambda: w.oku("durum")["merkez"], ne="gitmiyor"); bekle(lambda: not w.oku("durum")["merkez"], 4, "varmadı")
+    w.b = b""; assert w.oku("durum")["is"] == [0, 0, 5]
+def t_kesim():
+    w = WS().giris(); w.taze("kesim 130"); time.sleep(.2); w.b = b""; assert w.oku("durum")["kesim"] == 130; w.taze("kesim 100")
+def http(baslik=""):
+    s = socket.create_connection(("127.0.0.1", PORT), 5); s.sendall(f"GET /dosya HTTP/1.1\r\nHost: x\r\n{baslik}\r\n".encode()); b = b""
+    while v := s.recv(65536): b += v
+    return int(b.split()[1]), b.partition(b"\r\n\r\n")[2]
+def t_dosya():
+    """MACH3_UZAKTAN_DOSYA ile verilen dosya; PIN girmeyen alamaz."""
+    assert http()[0] == 403 and http("X-Anahtar: abc\r\n")[0] == 403
+    w = WS(); w.yaz("giris 1234"); a = w.oku("giris")["anahtar"]; kod, g = http(f"X-Anahtar: {a}\r\n")
+    yol = os.environ.get("MACH3_UZAKTAN_DOSYA")
+    assert (kod, g) == (200, open(yol, "rb").read()) if yol else kod == 404, kod
 def t_reset():
     w = WS().giris(); w.yaz("acil"); w.yaz("acil"); bekle(lambda: w.oku("durum")["reset"], ne="reset yok"); w.taze("bas 9 X +"); assert "Reset" in w.oku("mesaj")["m"]
     w.taze("resetcik"); bekle(lambda: not w.oku("durum")["reset"], ne="çıkmadı")

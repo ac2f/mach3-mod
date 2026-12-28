@@ -27,6 +27,10 @@ derleme Windows'la gelen .NET 4 ile yapılır.
 | **Sürekli** | Düğmeyi basılı tuttukça gider, bırakınca Mach3'ün kendi ivmesiyle durur. İki eksene birden basılabilir. |
 | **0,01 / 0,1 / 1 / 10** | Her dokunuşta o kadar mm gider. |
 | **Hız** | Mach3'ün *Slow Jog Rate* yüzdesidir; ikisi birlikte değişir. |
+| **İş koordinatı** | Değere dokunup elle yazın. Eksen oynamaz; bulunduğu yerin iş koordinatı değişir. Yanındaki **Makine** koordinatı aynı kalır. |
+| **Merkeze git** | İş sıfırına (X0 Y0) hızlı gider. **Z oynamaz**; iş Z'si 0 ya da altındaysa başlamaz. Bağlantı koparsa ya da ekran kapanırsa durur. |
+| **Program** | Mach3'te yüklü dosyanın takım yolu, takımın canlı yeri ve biten kısım (yeşil). Parmakla kaydırılır, büyütülür. |
+| **Kesim hızı** | Programdaki F'nin yüzdesi (Feed Rate Override, %1-250). Kesim sürerken de değişir. |
 | **Sıfırla** | O eksenin iş sıfırını bulunduğu yere alır. |
 | **Başlat** | Yanlış dokunuşa karşı 0,8 saniye basılı tutulur. |
 | **ACİL DURDUR** | Mach3'ü Reset'e alır. İkinci basış Reset'i kaldırmaz. |
@@ -48,6 +52,9 @@ değişir. Hepsi `~/.mach3_uzaktan/ayarlar.json` dosyasında durur; aynı klasö
   başlatma ve Reset'ten çıkma komutu 1,5 saniyeden eskiyse uygulanmaz.
   Durdurma komutları her zaman uygulanır.
 * Program çalışırken jog ve sıfırlama kapalıdır.
+* Takım yolu çizimi yol gösterir, denetim yapmaz: alt program, değişken ve
+  G92/G52/G68/G51 içeren dosyalarda eksik olabilir (ekranda yazar). Dosya adı
+  yalnızca Mach3 R2.63'te okunabilir.
 * Yalnızca yerel ağdan bağlanılır. **Portu modemden internete açmayın.**
 
 ## Geliştirme
@@ -57,7 +64,9 @@ eklenti/giris.il         Mach3'ün aradığı C işlevleri (ince katman)
 eklenti/Giris.cs         Mach3 bağlantısı, ana iş parçacığı köprüsü, komutlar
 eklenti/Jog.cs           jog, adım ve güvenlik mantığı + Mach3 kodları
 eklenti/Sunucu.cs        HTTP + WebSocket
+eklenti/Dosya.cs         Mach3'te yüklü dosyanın yolu
 eklenti/web/index.html   telefon ekranı (DLL'e gömülür)
+eklenti/web/yol.js       G-kod çözücü ve takım yolu çizimi
 araclar/test.ps1         mantık testleri + yerel süreçte yükleme testi
 araclar/test.ps1 -Ekran  sahte Mach3: http://127.0.0.1:8031, PIN 1234
 testler/uctan_uca.py     sahte Mach3'e ağdan testler (Python ister)
@@ -67,6 +76,8 @@ testler/dolu_port.py     port doluyken açılış ve temiz kapanış (Python ist
 Mach3 kodları **R2.63**'ün `Mach3.exe` dosyasından okunarak doğrulandı. Şaşırtıcı olanlar:
 
 * Düğme `276` = Sürekli, `275` = Adım kipi.
+* İş DRO'suna (`800`-`802`) yazmak `G10 L2` çalıştırır: eksen oynamaz.
+* Mach3'ün *Go To Zero*'su X, Y ve Z'yi birlikte sıfıra götürür; kullanılmaz.
 * LED `803`'ün adı *Idle* ama makine **meşgulken** yanar.
 * Kip Adım'dayken ya da Ctrl basılıyken "jog kapat" hareket kartına iletilmez.
 * `InitControl` **1** dönmelidir. 0 dönen eklentiyi Mach3 hareket kartı sayar

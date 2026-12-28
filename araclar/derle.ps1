@@ -10,7 +10,7 @@ New-Item -ItemType Directory $gecici | Out-Null
 try {
     $kaynak = Get-ChildItem (Join-Path $kok 'eklenti\*.cs') | ForEach-Object { $_.FullName }
     & (Join-Path $net 'csc.exe') /nologo /target:library /platform:x86 /optimize+ /warnaserror+ /codepage:65001 `
-        "/out:$gecici\Mach3UzaktanCekirdek.dll" "/resource:$kok\eklenti\web\index.html,index.html" `
+        "/out:$gecici\Mach3UzaktanCekirdek.dll" "/resource:$kok\eklenti\web\index.html,index.html" "/resource:$kok\eklenti\web\yol.js,yol.js" `
         /r:System.Web.Extensions.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll $kaynak
     if ($LASTEXITCODE) { throw 'C# derlenemedi.' }
 

@@ -18,13 +18,16 @@ namespace Mach3Uzaktan
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] public delegate void FDroYaz(short kod, double deger);
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] [return: MarshalAs(UnmanagedType.I1)] public delegate bool FLed(short kod);
 
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] public delegate void FMdi([MarshalAs(UnmanagedType.LPStr)] string satir);
+
     sealed class GercekMach : IMach
     {
-        public FDugme FDugme; public FDro FDro; public FDroYaz FDroYaz; public FLed FLed;
-        public bool Hazir { get { return FDugme != null && FDro != null && FDroYaz != null && FLed != null; } }
+        public FDugme FDugme; public FDro FDro; public FDroYaz FDroYaz; public FLed FLed; public FMdi FMdi;
+        public bool Hazir { get { return FDugme != null && FDro != null && FDroYaz != null && FLed != null && FMdi != null; } }
         public void Dugme(int kod) { FDugme((short)kod); }
         public double Dro(int kod) { return FDro((short)kod); }
         public void DroYaz(int kod, double d) { FDroYaz((short)kod, d); }
+        public void Mdi(string satir) { FMdi(satir); }
         public bool Led(int kod) { return FLed((short)kod); }
     }
 
@@ -82,6 +85,10 @@ namespace Mach3Uzaktan
         static long _sonYayin, _sonHata = -60000, _sonDeneme;
         static string _portHatasi;
         static bool _durdu;
+        static volatile string _dosya = "";      // Mach3'te yüklü dosya
+        static string _dosyaImza = "", _dosyaMesaji = "{\"t\":\"dosya\",\"ad\":\"\"}";
+        static long _sonDosya;
+        static int _imzaBakiliyor;
 
         static void Koru(string nerede, Action a)
         {
@@ -104,7 +111,7 @@ namespace Mach3Uzaktan
         public static void SetSetDRO(IntPtr f) { Koru("SetSetDRO", delegate { M.FDroYaz = Isaretci<FDroYaz>(f); }); }
         public static void SetGetDRO(IntPtr f) { Koru("SetGetDRO", delegate { M.FDro = Isaretci<FDro>(f); }); }
         public static void SetGetLED(IntPtr f) { Koru("SetGetLED", delegate { M.FLed = Isaretci<FLed>(f); }); }
-        public static void SetCode(IntPtr f) { }
+        public static void SetCode(IntPtr f) { Koru("SetCode", delegate { M.FMdi = Isaretci<FMdi>(f); }); }
         public static IntPtr SetProName(IntPtr profil) { return Ad; }
         public static void PostInitControl() { }
         public static void Reset() { }
@@ -171,7 +178,7 @@ namespace Mach3Uzaktan
         {
             if (_sunucu != null) { _jog.HepsiniDurdur(); _sunucu.Kapat(); _sunucu = null; }
             _sonDeneme = Saat.ElapsedMilliseconds;
-            Sunucu s = new Sunucu(_ayar.port, _ayar.pin, Sayfa(), Komut, Koptu);
+            Sunucu s = new Sunucu(_ayar.port, _ayar.pin, Sayfa(), Komut, Koptu, delegate { return _dosya; });
             try
             {
                 s.Baslat();
@@ -186,14 +193,16 @@ namespace Mach3Uzaktan
             }
         }
 
-        static byte[] Sayfa()
+        static byte[] Sayfa() { return Encoding.UTF8.GetBytes(Kaynak("index.html").Replace("/*YOL.JS*/", Kaynak("yol.js"))); }
+
+        static string Kaynak(string ad)
         {
-            using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream("index.html"))
+            using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream(ad))
             {
                 byte[] b = new byte[s.Length];
                 int o = 0, n;
                 while (o < b.Length && (n = s.Read(b, o, b.Length - o)) > 0) o += n;
-                return b;
+                return Encoding.UTF8.GetString(b);
             }
         }
 
@@ -227,7 +236,7 @@ namespace Mach3Uzaktan
         const int AzamiKomutYasiMs = 1500;
         static string Bayat(string[] p)
         {
-            bool gerekli = p[0] == "bas" || p[0] == "adim" || p[0] == "sifirla" || p[0] == "resetcik"
+            bool gerekli = p[0] == "bas" || p[0] == "adim" || p[0] == "sifirla" || p[0] == "konum" || p[0] == "merkez" || p[0] == "kesim" || p[0] == "resetcik"
                 || (p[0] == "program" && p.Length > 1 && (p[1] == "basla" || p[1] == "basasar"));
             if (!gerekli) return null;
             string s = p[p.Length - 1];
@@ -249,7 +258,7 @@ namespace Mach3Uzaktan
                 {
                     case "baglandi":
                         Gunluk.Yaz("Cihaz bağlandı: " + i.Ip);
-                        i.Gonder(_ayar.TelefonJson()); _sonDurum = null; break;
+                        i.Gonder(_ayar.TelefonJson()); i.Gonder(_dosyaMesaji); _sonDurum = null; break;
                     case "bas": hata = _jog.Bas(i.No, long.Parse(p[1]), EksenNo(p[2]), Yon(p[3])); break;
                     case "canli": for (int k = 1; k < p.Length; k++) _jog.Canli(i.No, long.Parse(p[k])); break;
                     case "birak": _jog.Birak(i.No, long.Parse(p[1])); break;
@@ -257,6 +266,9 @@ namespace Mach3Uzaktan
                     case "adim": hata = _jog.Adim(EksenNo(p[1]), Yon(p[2]), Ondalik(p[3])); break;
                     case "hiz": hata = _jog.HizAyarla(Ondalik(p[1])); break;
                     case "sifirla": hata = _jog.Sifirla(EksenNo(p[1])); break;
+                    case "konum": hata = _jog.KonumYaz(EksenNo(p[1]), Ondalik(p[2])); break;
+                    case "merkez": Gunluk.Yaz("Merkeze gönder: " + i.Ip); hata = _jog.MerkezeGit(i.No); break;
+                    case "kesim": hata = _jog.KesimHizi(Ondalik(p[1])); break;
                     case "acil": _jog.AcilDurdur(); Gunluk.Yaz("ACİL DURDUR: " + i.Ip); break;
                     case "resetcik": _jog.ResettenCik(); break;
                     case "program": hata = Program(p[1], i); break;
@@ -299,6 +311,7 @@ namespace Mach3Uzaktan
                 if (_jog == null || _durdu) return;
                 _jog.Tik();
                 long t = Saat.ElapsedMilliseconds;
+                if (t - _sonDosya > 1000) { _sonDosya = t; DosyaBak(); }
                 if (_sunucu == null) { if (t - _sonDeneme > 2000) SunucuBaslat(); return; }
                 if (t - _sonYayin < 45) return;
                 string d = DurumJson();
@@ -308,7 +321,34 @@ namespace Mach3Uzaktan
             });
         }
 
+        // Dosya ağ sürücüsünde olabilir: disk işi ana iş parçacığını (Mach3'ü) bekletmesin.
+        static void DosyaBak()
+        {
+            string yol = YukluDosya.Yol();
+            if (Interlocked.Exchange(ref _imzaBakiliyor, 1) != 0) return;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                string imza = yol.Length == 0 ? "" : YukluDosya.Imza(yol);
+                Kopru k = _kopru;
+                if (k != null) k.Calistir(delegate { DosyaGeldi(yol, imza); });
+                Interlocked.Exchange(ref _imzaBakiliyor, 0);
+            });
+        }
+
+        static void DosyaGeldi(string yol, string imza)
+        {
+            if (imza.Length == 0) yol = "";
+            if (yol == _dosya && imza == _dosyaImza) return;
+            bool degisti = yol.Length > 0 && yol == _dosya;     // aynı dosya, içi diskte değişmiş
+            _dosya = yol; _dosyaImza = imza;
+            _dosyaMesaji = "{\"t\":\"dosya\",\"ad\":" + Tirnak(yol.Length == 0 ? "" : Path.GetFileName(yol)) + ",\"imza\":" + Tirnak(imza) + "}";
+            if (_sunucu == null) return;
+            _sunucu.HerkeseGonder(_dosyaMesaji);
+            if (degisti) _sunucu.HerkeseGonder(Mesaj("Dosya diskte değişti. Mach3'te yeniden yüklediğinizden emin olun."));
+        }
+
         static string Mm(int kod) { return M.Dro(kod).ToString("0.000", CultureInfo.InvariantCulture); }
+        static string Tam(int kod) { return M.Dro(kod).ToString("0", CultureInfo.InvariantCulture); }
         static string Bool(bool b) { return b ? "true" : "false"; }
 
         static string DurumJson()
@@ -323,6 +363,9 @@ namespace Mach3Uzaktan
             s.Append(",\"reset\":").Append(Bool(M.Led(Kod.LedReset)));
             s.Append(",\"mesgul\":").Append(Bool(_jog.ProgramCalisiyor));
             s.Append(",\"bekliyor\":").Append(Bool(M.Led(Kod.LedBekliyor)));
+            s.Append(",\"merkez\":").Append(Bool(_jog.MerkezeGidiyor));
+            s.Append(",\"kesim\":").Append(Tam(Kod.DroKesim)).Append(",\"f\":").Append(Tam(Kod.DroF));
+            s.Append(",\"gercek\":").Append(Tam(Kod.DroGercekHiz));
             s.Append(",\"satir\":").Append(((long)M.Dro(Kod.DroSatir)).ToString(CultureInfo.InvariantCulture));
             return s.Append('}').ToString();
         }

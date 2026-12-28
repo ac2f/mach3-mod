@@ -74,6 +74,36 @@ static class JogTest
         { J.Bas(1, 1, 0, 1); Gec(200, 1); J.AcilDurdur(); J.AcilDurdur(); Dogru(M.Reset && Durgun(), "reset kalkti"); J.ResettenCik(); J.ResettenCik(); Dogru(!M.Reset, "cikmadi"); });
         Test("sifirlama ve hiz", delegate
         { M.Konum[2] = 12.5; Dogru(J.Sifirla(2) == null && M.Dro(802) == 0, "sifir"); Dogru(J.HizAyarla(25) == null && M.JogYuzde == 25, "hiz"); Dogru(J.HizAyarla(0) != null && J.HizAyarla(101) != null && J.HizAyarla(double.NaN) != null, "sinir"); });
+        Test("koordinat yazma: eksen ve makine konumu oynamaz", delegate
+        { M.Konum[0] = 50; M.Ofset[0] = 20; Dogru(J.KonumYaz(0, -12.5) == null, "red"); Gec(2000); Dogru(M.Dro(800) == -12.5 && M.Dro(83) == 50 && Uyari.Count == 0, "deger"); });
+        Test("koordinat kabul edilmezse uyarir", delegate { M.KonumReddet = true; J.KonumYaz(1, 5); Gec(1400); Dogru(Uyari.Count == 0, "erken"); Gec(200); Dogru(Uyari.Count == 1, "uyari yok"); });
+        Test("koordinat: reset, program, jog ve sacma degerde red", delegate
+        {
+            Dogru(J.KonumYaz(0, double.NaN) != null && J.KonumYaz(0, 1e9) != null && J.KonumYaz(3, 0) != null, "sinir");
+            M.Reset = true; Dogru(J.KonumYaz(0, 1) != null, "reset"); M.Reset = false; M.Durum = 1; Dogru(J.KonumYaz(0, 1) != null, "program"); M.Durum = 0;
+            J.Bas(1, 1, 0, 1); Dogru(J.KonumYaz(0, 1) != null, "jog"); Dogru(M.Ofset[0] == 0, "yazildi");
+        });
+        Action merkezKur = delegate { M.Konum[0] = 60; M.Konum[1] = 30; M.Konum[2] = 5; M.Ofset[0] = 10; };
+        Test("merkeze gider, Z oynamaz, G91 geri gelir", delegate
+        { merkezKur(); M.Artimli = true; Dogru(J.MerkezeGit(1) == null, "red"); Gec(4000); Dogru(M.Dro(800) == 0 && M.Dro(801) == 0 && M.Konum[2] == 5 && M.Artimli && !J.MerkezeGidiyor, "varmadi"); });
+        Test("merkez: Z asagidayken, resette, programda, jogda red", delegate
+        {
+            merkezKur(); M.Konum[2] = 0; Dogru(J.MerkezeGit(1) != null, "Z"); M.Konum[2] = 5; M.Reset = true; Dogru(J.MerkezeGit(1) != null, "reset"); M.Reset = false;
+            M.Durum = 1; Dogru(J.MerkezeGit(1) != null, "program"); M.Durum = 0; J.Bas(1, 1, 0, 1); Dogru(J.MerkezeGit(1) != null, "jog"); Dogru(!J.MerkezeGidiyor, "gidiyor");
+        });
+        Test("merkeze giderken cihaz koparsa ya da dur denirse durur", delegate
+        {
+            foreach (bool kop in new bool[] { true, false })
+            {
+                Kur(); merkezKur(); J.MerkezeGit(1); Gec(500); Dogru(J.Bas(2, 1, 0, 1) != null && J.ProgramBasla() != null, "izin");
+                J.IstemciKoptu(2); Gec(100); Dogru(J.MerkezeGidiyor, "baskasi durdurdu");
+                if (kop) J.IstemciKoptu(1); else J.HepsiniDurdur();
+                Gec(100); double x = M.Konum[0]; Gec(2500); Dogru(x > 20 && M.Konum[0] == x && !M.Reset && !J.MerkezeGidiyor, "durmadi");
+            }
+        });
+        Test("merkeze gidis durmazsa Reset", delegate { merkezKur(); M.Konum[0] = 500; J.MerkezeGit(1); Gec(300); M.DurdurSagir = true; J.HepsiniDurdur(); Gec(2200); Dogru(M.Reset && Uyari.Count == 1, "reset yok"); });
+        Test("kesim hizi program calisirken degisir", delegate
+        { M.Durum = 1; Dogru(J.KesimHizi(150) == null && M.Kesim == 150, "yazilmadi"); Dogru(J.KesimHizi(0) != null && J.KesimHizi(251) != null && J.KesimHizi(double.NaN) != null && M.Kesim == 150, "sinir"); });
         Test("jog varken program baslamaz, sifirlanmaz", delegate { J.Bas(1, 1, 0, 1); Dogru(J.ProgramBasla() != null && J.Sifirla(0) != null, "izin"); });
         Test("yalniz yerel ag", delegate
         { foreach (string s in "127.0.0.1 10.1.2.3 192.168.1.5 172.16.0.1 172.31.9.9".Split(' ')) Dogru(Sunucu.YerelAg(IPAddress.Parse(s)), s); foreach (string s in "8.8.8.8 172.32.0.1 192.169.1.1".Split(' ')) Dogru(!Sunucu.YerelAg(IPAddress.Parse(s)), s); });

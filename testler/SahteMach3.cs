@@ -47,7 +47,7 @@ static class SahteMach3
         if (_h == IntPtr.Zero) { Console.WriteLine("YUKLENEMEDI " + Marshal.GetLastWin32Error()); return 2; }
         Dg dg = delegate(short k) { Ana(); m.Dugme(k); }; Dr dr = delegate(short k) { Ana(); return m.Dro(k); };
         Dy dy = delegate(short k, double d) { Ana(); m.DroYaz(k, d); }; Ld ld = delegate(short k) { Ana(); return m.Led(k); };
-        VP kod = delegate { };
+        VP kod = delegate(IntPtr p) { Ana(); m.Mdi(Marshal.PtrToStringAnsi(p)); };
         bool init = Al<Init>("InitControl")(IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
         if (!init) { Console.WriteLine("HATA: hareket karti sayildi"); return 4; }
         Al<VP>("SetDoButton")(Yerel(dg)); Al<VP>("SetSetDRO")(Yerel(dy));

@@ -7,15 +7,27 @@ using Mach3Uzaktan;
 public sealed class SahteMakine : IMach
 {
     public double[] Konum = new double[3], Ofset = new double[3], Hiz = new double[3], Hedef = new double[3];
+    bool _program;
     double?[] _adimHedef = new double?[3];
     public int Kip;                 // 0 Sürekli, 1 Adım, 2 MPG
     public int Durum;               // 0 boş, 1 çalışıyor
     public bool Reset, Shift, Ctrl, KartSagir, Bekliyor;
+    public double Satir;            // yürütülen satır (DRO 816)
+    public bool KonumReddet;        // iş koordinatı yazma yok sayılır
     public double JogYuzde = 100, AdimBoyu = 1;
     public List<int> Basilan = new List<int>();
     public Action<string> Olay = delegate { };
     static readonly double[] Azami = { 133.3, 133.3, 16.67 };
     const double Ivme = 600;
+
+    public bool Artimli, DurdurSagir; public double Kesim = 100;
+    public void Mdi(string s)
+    {
+        Olay("MDI " + s);
+        if (s == "G91") Artimli = true;
+        else if (s == "G90G0X0Y0") { Artimli = false; for (int i = 0; i < 2; i++) _adimHedef[i] = Ofset[i]; Durum = 1; }
+        else throw new Exception("beklenmeyen MDI: " + s);
+    }
 
     public void Dugme(int k)
     {
@@ -25,9 +37,10 @@ public sealed class SahteMakine : IMach
         else if (k >= 307 && k <= 312) JogOn((k - 307) / 2, (k - 307) % 2 == 0 ? 1 : -1);
         else if (k >= 334 && k <= 336) JogOff(k - 334);
         else if (k == 1021) { Reset = !Reset; if (Reset) { Durum = 0; Bekliyor = false; for (int i = 0; i < 3; i++) { Hiz[i] = Hedef[i] = 0; _adimHedef[i] = null; } } Olay("RESET " + Reset); }
-        else if (k == 1000) { if (!Reset) { Durum = 1; Bekliyor = false; Olay("BASLA"); } }
+        else if (k == 1000) { if (!Reset) { Durum = 1; Bekliyor = false; Satir = 0; _program = true; Olay("BASLA"); } }
         else if (k == 1001) { if (Durum == 1) Bekliyor = true; Olay("DURAKLAT"); }
-        else if (k == 1003) { Durum = 0; Bekliyor = false; Olay("DURDUR"); }
+        else if (k == 1003 && DurdurSagir) { }
+        else if (k == 1003) { _adimHedef = new double?[3]; Durum = 0; Bekliyor = false; _program = false; Olay("DURDUR"); }
         else if (k >= 1008 && k <= 1010) { if (!Reset) Ofset[k - 1008] = Konum[k - 1008]; Olay("SIFIR " + (k - 1008)); }
     }
 
@@ -48,20 +61,21 @@ public sealed class SahteMakine : IMach
 
     public void Ilerle(double dt)
     {
-        bool adimVar = false;
+        bool adimVar = false, bitti = false;
+        if (_program && Durum == 1 && !Bekliyor) Satir += 40 * dt;
         for (int i = 0; i < 3; i++)
         {
             if (_adimHedef[i].HasValue)
             {
                 double f = _adimHedef[i].Value - Konum[i], y = 30 * dt;
-                if (Math.Abs(f) <= y) { Konum[i] = _adimHedef[i].Value; _adimHedef[i] = null; } else { Konum[i] += Math.Sign(f) * y; adimVar = true; }
-                if (!_adimHedef[i].HasValue && !adimVar) Durum = 0;
+                if (Math.Abs(f) <= y) { Konum[i] = _adimHedef[i].Value; _adimHedef[i] = null; bitti = true; } else { Konum[i] += Math.Sign(f) * y; adimVar = true; }
                 continue;
             }
             double d = Hedef[i] - Hiz[i], a = Ivme * dt;
             Hiz[i] += Math.Abs(d) < a ? d : Math.Sign(d) * a;
             Konum[i] += Hiz[i] * dt;
         }
+        if (bitti && !adimVar) Durum = 0;
     }
 
     public double Dro(int k)
@@ -69,18 +83,24 @@ public sealed class SahteMakine : IMach
         if (k == 3) return JogYuzde;
         if (k >= 83 && k <= 85) return Konum[k - 83];
         if (k >= 800 && k <= 802) return Konum[k - 800] - Ofset[k - 800];
-        if (k == 816) return Durum == 1 ? 12 : 0;
+        if (k == 816) return Math.Floor(Satir);
         if (k == 828) return AdimBoyu;
+        if (k == 821) return Kesim;
+        if (k == 818) return 2400;
+        if (k == 813) return Durum == 1 && !Bekliyor ? 24 * Kesim : 0;
         return 0;
     }
     public void DroYaz(int k, double d)
     {
         if (k == 3) { if (d > 0 && d <= 100) JogYuzde = d; }
+        else if (k >= 800 && k <= 802) { if (!KonumReddet) Ofset[k - 800] = Konum[k - 800] - d; Olay("KONUM " + (k - 800)); }   // Mach3: G10 L2
+        else if (k == 821) { if (d > 0.01 && d < 300) Kesim = d; }
         else if (k == 828) { if (d > 0) AdimBoyu = d; }
     }
     public bool Led(int k)
     {
         if (k == 800) return Reset;
+        if (k == 49) return Artimli;
         if (k == 803) return Durum != 0;
         if (k == 804) return Durum == 1;
         if (k == 805) return Bekliyor;

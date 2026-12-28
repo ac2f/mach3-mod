@@ -12,6 +12,7 @@ namespace Mach3Uzaktan
         double Dro(int kod);
         void DroYaz(int kod, double deger);
         bool Led(int kod);
+        void Mdi(string satir);          // elle girilmiş G-kod satırı gibi çalışır
     }
 
     /// <summary>
@@ -32,9 +33,13 @@ namespace Mach3Uzaktan
         public const int DroHiz = 3;         // Slow Jog Rate, %
         public const int DroMakine = 83;     // +eksen
         public const int DroIs = 800;        // +eksen
+        public const int DroGercekHiz = 813; // o anki gerçek hız, birim/dk
         public const int DroSatir = 816;
+        public const int DroF = 818;         // programdaki F, birim/dk
+        public const int DroKesim = 821;     // Feed Rate Override, %
         public const int DroAdim = 828;
 
+        public const int LedArtimli = 49;    // G91
         public const int LedReset = 800;
         public const int LedMesgul = 803;    // adı "Idle" ama makine MEŞGULKEN yanar
         public const int LedCalisiyor = 804;
@@ -158,6 +163,7 @@ namespace Mach3Uzaktan
 
         public void IstemciKoptu(int istemci)
         {
+            if (_merkezde && _merkezIstemci == istemci) MerkezDurdur();
             for (int i = 0; i < Eksen; i++)
             {
                 if (_e[i].BIstemci == istemci) _e[i].Bekleyen = false;
@@ -167,6 +173,7 @@ namespace Mach3Uzaktan
 
         public void HepsiniDurdur()
         {
+            if (_merkezde) MerkezDurdur();
             for (int i = 0; i < Eksen; i++)
             {
                 _e[i].Bekleyen = false;
@@ -220,12 +227,65 @@ namespace Mach3Uzaktan
             return null;
         }
 
+        // ---- merkeze gönderme --------------------------------------------
+        bool _merkezde, _merkezBasladi, _merkezDuruyor;
+        int _merkezIstemci;
+        long _merkezAni, _merkezDurmaAni;
+        public bool MerkezeGidiyor { get { return _merkezde; } }
+
+        /// <summary>
+        /// İş sıfırına (X0 Y0) gider, Z OYNAMAZ. Mach3'ün kendi "Go To Zero"su X, Y ve Z'yi
+        /// birlikte sıfıra götürür (takım malzemeye dalabilir); bu yüzden kullanılmaz.
+        /// </summary>
+        public string MerkezeGit(int istemci)
+        {
+            string engel = Engel();
+            if (engel != null) return engel;
+            if (JogVar || _adimda || _merkezde) return "Eksenlerin durmasını bekleyin.";
+            foreach (bool b in _konumBekliyor) if (b) return "Koordinat henüz işleniyor, tekrar deneyin.";
+            if (!(_m.Dro(Kod.DroIs + 2) > 0)) return "İş Z'si 0 ya da altında. Önce Z'yi malzemenin üstüne kaldırın.";
+            bool artimli = _m.Led(Kod.LedArtimli);
+            _merkezde = true; _merkezBasladi = _merkezDuruyor = false; _merkezIstemci = istemci; _merkezAni = _saat();
+            _m.Mdi("G90G0X0Y0");
+            if (artimli) _m.Mdi("G91");
+            return null;
+        }
+
+        void MerkezDurdur()
+        {
+            if (_merkezDuruyor) return;
+            _merkezDuruyor = true; _merkezDurmaAni = _saat();
+            _m.Dugme(Kod.Durdur);
+        }
+
+        void MerkezDenetle(long t, bool reset)
+        {
+            if (!_merkezde) return;
+            bool mesgul = Mesgul;
+            if (mesgul) _merkezBasladi = true;
+            if (reset || (!mesgul && (_merkezBasladi || t - _merkezAni > 1500))) { _merkezde = false; return; }
+            if (_merkezDuruyor && t - _merkezDurmaAni > DurmadiMs)
+            {
+                _merkezde = false;
+                _m.Dugme(Kod.Reset);
+                _uyar("Merkeze gidiş durdurulamadı, Mach3 Reset'e alındı!");
+            }
+        }
+
         // ---- düğmeler ----------------------------------------------------
         public string HizAyarla(double yuzde)
         {
             if (!(yuzde >= 1 && yuzde <= 100)) return "Hız %1 ile %100 arasında olmalı.";
             _m.DroYaz(Kod.DroHiz, yuzde);
             return null;
+        }
+
+        /// <summary>Programdaki F'nin yüzdesi. Program çalışırken de değişir.</summary>
+        public string KesimHizi(double yuzde)
+        {
+            if (!(yuzde >= 1 && yuzde <= 250)) return "Kesim hızı %1 ile %250 arasında olmalı.";
+            _m.DroYaz(Kod.DroKesim, yuzde);
+            return Math.Abs(_m.Dro(Kod.DroKesim) - yuzde) < 0.5 ? null : "Mach3 kesim hızını kabul etmedi.";
         }
 
         public string Sifirla(int eksen)
@@ -238,15 +298,47 @@ namespace Mach3Uzaktan
             return Math.Abs(_m.Dro(Kod.DroIs + eksen)) < 0.001 ? null : "Mach3 sıfırlamayı kabul etmedi.";
         }
 
+        const int KonumBekleMs = 1500;
+        readonly double[] _yeniKonum = new double[Eksen];
+        readonly long[] _konumAni = new long[Eksen];
+        readonly bool[] _konumBekliyor = new bool[Eksen];
+
+        /// <summary>
+        /// Eksenin bulunduğu yere yeni İŞ koordinatı verir. Mach3 bunu G10 L2 ile yapar:
+        /// eksen oynamaz, makine koordinatı değişmez. Biraz sonra geçerli olur; sonucu Tik denetler.
+        /// </summary>
+        public string KonumYaz(int eksen, double deger)
+        {
+            if (eksen < 0 || eksen >= Eksen) return "Geçersiz eksen.";
+            if (!(Math.Abs(deger) <= 100000)) return "Koordinat -100000 ile 100000 arasında olmalı.";
+            string engel = Engel();
+            if (engel != null) return engel;
+            if (JogVar || _adimda) return "Koordinatı değiştirmek için eksenlerin durmasını bekleyin.";
+            _m.DroYaz(Kod.DroIs + eksen, deger);
+            _yeniKonum[eksen] = deger; _konumAni[eksen] = _saat(); _konumBekliyor[eksen] = true;
+            return null;
+        }
+
+        void KonumDenetle(int i, long t)
+        {
+            if (!_konumBekliyor[i]) return;
+            if (Math.Abs(_m.Dro(Kod.DroIs + i) - _yeniKonum[i]) < 0.002) _konumBekliyor[i] = false;
+            else if (t - _konumAni[i] > KonumBekleMs)
+            {
+                _konumBekliyor[i] = false;
+                _uyar("XYZ"[i] + " koordinatı değişmedi! Mach3 ekranından kontrol edin.");
+            }
+        }
+
         public string ProgramBasla()
         {
             if (_m.Led(Kod.LedReset)) return "Mach3 Reset durumunda. Önce Reset'ten çıkın.";
-            if (JogVar || _adimda) return "Eksenler durmadan program başlatılmaz.";
+            if (JogVar || _adimda || _merkezde) return "Eksenler durmadan program başlatılmaz.";
             _m.Dugme(Kod.Basla);
             return null;
         }
 
-        public void ProgramDuraklat() { HepsiniDurdur(); _m.Dugme(Kod.Duraklat); }
+        public void ProgramDuraklat() { bool m = _merkezde; HepsiniDurdur(); if (m) return; _m.Dugme(Kod.Duraklat); }
         public void ProgramDurdur() { HepsiniDurdur(); _m.Dugme(Kod.Durdur); }
 
         public string BasaSar()
@@ -275,11 +367,13 @@ namespace Mach3Uzaktan
             long t = _saat();
             bool reset = _m.Led(Kod.LedReset);
             if (_adimda && t - _adimAni > 150 && !Mesgul) _adimda = false;
+            MerkezDenetle(t, reset);
             bool program = ProgramCalisiyor;
 
             for (int i = 0; i < Eksen; i++)
             {
                 EksenDurumu e = _e[i];
+                KonumDenetle(i, t);
                 if (e.Bekleyen && (reset || program || t - e.BSes > KalpAtisiMs)) e.Bekleyen = false;
 
                 if (e.Hal == Hal.Gidiyor)

@@ -16,21 +16,24 @@ namespace Mach3Uzaktan
     {
         const int AzamiIstemci = 8;
         const int AzamiMesaj = 4096;
+        const long AzamiDosya = 40L * 1024 * 1024;
 
         readonly int _port;
         readonly string _pin;
         readonly byte[] _sayfa;
         readonly Action<Istemci, string> _komut;
         readonly Action<Istemci> _koptu;
+        readonly Func<string> _dosya;
+        readonly string _anahtar = Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N");   // PIN girene verilir, /dosya için
         readonly Dictionary<int, Istemci> _istemciler = new Dictionary<int, Istemci>();
         readonly Dictionary<string, int[]> _yanlis = new Dictionary<string, int[]>();   // ip -> {sayı, tick}
         TcpListener _dinle;
         volatile bool _kapandi;
         int _sayac, _baglanti;
 
-        public Sunucu(int port, string pin, byte[] sayfa, Action<Istemci, string> komut, Action<Istemci> koptu)
+        public Sunucu(int port, string pin, byte[] sayfa, Action<Istemci, string> komut, Action<Istemci> koptu, Func<string> dosya)
         {
-            _port = port; _pin = pin; _sayfa = sayfa; _komut = komut; _koptu = koptu;
+            _port = port; _pin = pin; _sayfa = sayfa; _komut = komut; _koptu = koptu; _dosya = dosya;
         }
 
         public void Baslat()
@@ -117,6 +120,7 @@ namespace Mach3Uzaktan
             if (p.Length < 2 || p[0] != "GET") { Yanit(s, "405 Method Not Allowed", "text/plain", new byte[0]); return; }
             string yol = p[1].Split('?')[0];
             if (yol == "/") { Yanit(s, "200 OK", "text/html; charset=utf-8", _sayfa); return; }
+            if (yol == "/dosya") { DosyaGonder(s, b); return; }
             if (yol != "/ws") { Yanit(s, "404 Not Found", "text/plain", new byte[0]); return; }
 
             string anahtar, kaynak, ev;
@@ -131,6 +135,27 @@ namespace Mach3Uzaktan
             byte[] y = Encoding.ASCII.GetBytes("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " + kabul + "\r\n\r\n");
             s.Write(y, 0, y.Length);
             Oturum(c, s);
+        }
+
+        /// <summary>Yalnızca Mach3'te o an yüklü dosyayı verir; istemci yol belirtemez.</summary>
+        void DosyaGonder(NetworkStream s, Dictionary<string, string> b)
+        {
+            string a;
+            if (!b.TryGetValue("x-anahtar", out a) || a != _anahtar) { Yanit(s, "403 Forbidden", "text/plain", new byte[0]); return; }
+            string yol = _dosya();
+            if (yol.Length == 0) { Yanit(s, "404 Not Found", "text/plain", new byte[0]); return; }
+            FileStream f;
+            try { f = new FileStream(yol, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete); }
+            catch (Exception) { Yanit(s, "404 Not Found", "text/plain", new byte[0]); return; }
+            using (f)
+            {
+                long kalan = f.Length;
+                if (kalan > AzamiDosya) { Yanit(s, "413 Payload Too Large", "text/plain", new byte[0]); return; }
+                Baslik(s, "200 OK", "application/octet-stream", kalan);
+                byte[] t = new byte[65536];
+                int n;
+                while (kalan > 0 && (n = f.Read(t, 0, (int)Math.Min(t.Length, kalan))) > 0) { s.Write(t, 0, n); kalan -= n; }
+            }
         }
 
         void Oturum(TcpClient c, NetworkStream s)
@@ -156,7 +181,7 @@ namespace Mach3Uzaktan
                                 else { _istemciler[i.No] = i; kayitli = true; i.Girdi = true; }
                             }
                         if (hata != null) { i.Gonder("{\"t\":\"giris\",\"tamam\":false,\"mesaj\":\"" + hata + "\"}"); continue; }
-                        i.Gonder("{\"t\":\"giris\",\"tamam\":true}");
+                        i.Gonder("{\"t\":\"giris\",\"tamam\":true,\"anahtar\":\"" + _anahtar + "\"}");
                         _komut(i, "baglandi");
                         continue;
                     }
@@ -222,9 +247,15 @@ namespace Mach3Uzaktan
 
         static void Yanit(Stream s, string durum, string tur, byte[] govde)
         {
-            byte[] h = Encoding.ASCII.GetBytes("HTTP/1.1 " + durum + "\r\nContent-Type: " + tur + "\r\nContent-Length: " + govde.Length
+            Baslik(s, durum, tur, govde.Length);
+            s.Write(govde, 0, govde.Length); s.Flush();
+        }
+
+        static void Baslik(Stream s, string durum, string tur, long boy)
+        {
+            byte[] h = Encoding.ASCII.GetBytes("HTTP/1.1 " + durum + "\r\nContent-Type: " + tur + "\r\nContent-Length: " + boy
                 + "\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nConnection: close\r\n\r\n");
-            s.Write(h, 0, h.Length); s.Write(govde, 0, govde.Length); s.Flush();
+            s.Write(h, 0, h.Length);
         }
 
         static bool Tam(Stream s, byte[] b, int n)
