@@ -27,6 +27,7 @@ namespace Mach3Uzaktan
         public const int KipSurekli = 276;
 
         public const int Basla = 1000, Duraklat = 1001, BasaSar = 1002, Durdur = 1003;
+        public const int Spindle = 110;      // AÇ/KAPA çalışır: önce LedSpindle'a bak
         public const int SifirX = 1008;      // +eksen
         public const int Reset = 1021;       // AÇ/KAPA çalışır: önce LedReset'e bak
 
@@ -35,10 +36,12 @@ namespace Mach3Uzaktan
         public const int DroIs = 800;        // +eksen
         public const int DroGercekHiz = 813; // o anki gerçek hız, birim/dk
         public const int DroSatir = 816;
+        public const int DroS = 817;         // ayarlı spindle devri
         public const int DroF = 818;         // programdaki F, birim/dk
         public const int DroKesim = 821;     // Feed Rate Override, %
         public const int DroAdim = 828;
 
+        public const int LedSpindle = 11;    // dönüyor (hangi yöne olursa olsun)
         public const int LedArtimli = 49;    // G91
         public const int LedReset = 800;
         public const int LedMesgul = 803;    // adı "Idle" ama makine MEŞGULKEN yanar
@@ -298,6 +301,36 @@ namespace Mach3Uzaktan
             return Math.Abs(_m.Dro(Kod.DroIs + eksen)) < 0.001 ? null : "Mach3 sıfırlamayı kabul etmedi.";
         }
 
+        const int SpindleBekleMs = 5000;         // Mach3'ün kalkış/duruş gecikmesini kapsar
+        bool _spindleBekliyor, _spindleIstenen;
+        long _spindleAni;
+        public bool SpindleDonuyor { get { return _m.Led(Kod.LedSpindle); } }
+
+        /// <summary>Düğme aç/kapa çalışır: istenen durumdaysa basılmaz, yoksa tersi olur.</summary>
+        public string Spindle(bool ac)
+        {
+            if (SpindleDonuyor == ac) return null;
+            if (ac && _m.Led(Kod.LedReset)) return "Mach3 Reset durumunda. Önce Reset'ten çıkın.";
+            if (Mesgul) return ac ? "Mach3 meşgul, spindle açılmadı." : "Hareket sürerken spindle kapatılmaz: önce Durdur, acilse ACİL DURDUR.";
+            if (ac && JogVar) return "Spindle'ı açmak için eksenlerin durmasını bekleyin.";
+            if (_spindleBekliyor && _spindleIstenen == ac && _saat() - _spindleAni < 1000) return null;   // çift dokunuş geri çevirmesin
+            _spindleBekliyor = true; _spindleIstenen = ac; _spindleAni = _saat();
+            _m.Dugme(Kod.Spindle);
+            return null;
+        }
+
+        void SpindleDenetle(long t, bool reset)
+        {
+            if (!_spindleBekliyor) return;
+            if (reset && _spindleIstenen) { _spindleBekliyor = false; return; }
+            if (SpindleDonuyor == _spindleIstenen) { if (t - _spindleAni > 1000) _spindleBekliyor = false; }
+            else if (t - _spindleAni > SpindleBekleMs)
+            {
+                _spindleBekliyor = false;
+                _uyar(_spindleIstenen ? "Spindle açılmadı! Mach3 ekranından kontrol edin." : "Spindle KAPANMADI! ACİL DURDUR'a basın.");
+            }
+        }
+
         const int KonumBekleMs = 1500;
         readonly double[] _yeniKonum = new double[Eksen];
         readonly long[] _konumAni = new long[Eksen];
@@ -368,6 +401,7 @@ namespace Mach3Uzaktan
             bool reset = _m.Led(Kod.LedReset);
             if (_adimda && t - _adimAni > 150 && !Mesgul) _adimda = false;
             MerkezDenetle(t, reset);
+            SpindleDenetle(t, reset);
             bool program = ProgramCalisiyor;
 
             for (int i = 0; i < Eksen; i++)

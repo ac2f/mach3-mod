@@ -104,6 +104,14 @@ static class JogTest
         Test("merkeze gidis durmazsa Reset", delegate { merkezKur(); M.Konum[0] = 500; J.MerkezeGit(1); Gec(300); M.DurdurSagir = true; J.HepsiniDurdur(); Gec(2200); Dogru(M.Reset && Uyari.Count == 1, "reset yok"); });
         Test("kesim hizi program calisirken degisir", delegate
         { M.Durum = 1; Dogru(J.KesimHizi(150) == null && M.Kesim == 150, "yazilmadi"); Dogru(J.KesimHizi(0) != null && J.KesimHizi(251) != null && J.KesimHizi(double.NaN) != null && M.Kesim == 150, "sinir"); });
+        Test("spindle acilir kapanir, tekrar komut ters cevirmez", delegate
+        { Dogru(J.Spindle(true) == null && J.Spindle(true) == null && M.Donuyor, "ac"); Gec(2000); Dogru(J.Spindle(false) == null && J.Spindle(false) == null && !M.Donuyor, "kapat"); Gec(6000); Dogru(Uyari.Count == 0, "uyari"); });
+        Test("spindle: resette ve jogda acilmaz, programda degismez", delegate
+        {
+            M.Reset = true; Dogru(J.Spindle(true) != null, "reset"); M.Reset = false; J.Bas(1, 1, 0, 1); Dogru(J.Spindle(true) != null && !M.Donuyor, "jog"); J.Birak(1, 1); Gec(800);
+            J.Spindle(true); M.Durum = 1; Dogru(J.Spindle(false) != null && M.Donuyor, "programda kapandi"); J.AcilDurdur(); Dogru(!M.Donuyor, "acil");
+        });
+        Test("spindle uymazsa uyarir", delegate { M.Donuyor = true; M.SpindleSagir = true; J.Spindle(false); Gec(4900); Dogru(Uyari.Count == 0, "erken"); Gec(300); Dogru(Uyari.Count == 1, "uyari yok"); });
         Test("jog varken program baslamaz, sifirlanmaz", delegate { J.Bas(1, 1, 0, 1); Dogru(J.ProgramBasla() != null && J.Sifirla(0) != null, "izin"); });
         Test("yalniz yerel ag", delegate
         { foreach (string s in "127.0.0.1 10.1.2.3 192.168.1.5 172.16.0.1 172.31.9.9".Split(' ')) Dogru(Sunucu.YerelAg(IPAddress.Parse(s)), s); foreach (string s in "8.8.8.8 172.32.0.1 192.169.1.1".Split(' ')) Dogru(!Sunucu.YerelAg(IPAddress.Parse(s)), s); });

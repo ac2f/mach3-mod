@@ -237,6 +237,7 @@ namespace Mach3Uzaktan
         static string Bayat(string[] p)
         {
             bool gerekli = p[0] == "bas" || p[0] == "adim" || p[0] == "sifirla" || p[0] == "konum" || p[0] == "merkez" || p[0] == "kesim" || p[0] == "resetcik"
+                || (p[0] == "spindle" && p.Length > 1 && p[1] == "ac")
                 || (p[0] == "program" && p.Length > 1 && (p[1] == "basla" || p[1] == "basasar"));
             if (!gerekli) return null;
             string s = p[p.Length - 1];
@@ -268,6 +269,7 @@ namespace Mach3Uzaktan
                     case "sifirla": hata = _jog.Sifirla(EksenNo(p[1])); break;
                     case "konum": hata = _jog.KonumYaz(EksenNo(p[1]), Ondalik(p[2])); break;
                     case "merkez": Gunluk.Yaz("Merkeze gönder: " + i.Ip); hata = _jog.MerkezeGit(i.No); break;
+                    case "spindle": hata = Spindle(p[1], i); break;
                     case "kesim": hata = _jog.KesimHizi(Ondalik(p[1])); break;
                     case "acil": _jog.AcilDurdur(); Gunluk.Yaz("ACİL DURDUR: " + i.Ip); break;
                     case "resetcik": _jog.ResettenCik(); break;
@@ -286,6 +288,14 @@ namespace Mach3Uzaktan
             catch (IndexOutOfRangeException) { hata = "Komut anlaşılamadı."; }
             catch (Exception h) { Gunluk.Yaz("Komut hatası: " + h); hata = "İşlem yapılamadı: " + h.Message; }
             if (hata != null) i.Gonder(Mesaj(hata));
+        }
+
+        static string Spindle(string ne, Istemci i)
+        {
+            if (ne != "ac" && ne != "kapat") return "Bilinmeyen komut.";
+            if (ne == "ac" && !_ayar.programDugmeleri) return "Telefondan başlatma ayarlardan kapatılmış.";
+            Gunluk.Yaz("Spindle " + ne + ": " + i.Ip);
+            return _jog.Spindle(ne == "ac");
         }
 
         static string Program(string ne, Istemci i)
@@ -364,6 +374,7 @@ namespace Mach3Uzaktan
             s.Append(",\"mesgul\":").Append(Bool(_jog.ProgramCalisiyor));
             s.Append(",\"bekliyor\":").Append(Bool(M.Led(Kod.LedBekliyor)));
             s.Append(",\"merkez\":").Append(Bool(_jog.MerkezeGidiyor));
+            s.Append(",\"spindle\":").Append(Bool(_jog.SpindleDonuyor)).Append(",\"s\":").Append(Tam(Kod.DroS));
             s.Append(",\"kesim\":").Append(Tam(Kod.DroKesim)).Append(",\"f\":").Append(Tam(Kod.DroF));
             s.Append(",\"gercek\":").Append(Tam(Kod.DroGercekHiz));
             s.Append(",\"satir\":").Append(((long)M.Dro(Kod.DroSatir)).ToString(CultureInfo.InvariantCulture));

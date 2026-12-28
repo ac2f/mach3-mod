@@ -33,6 +33,7 @@ derleme Windows'la gelen .NET 4 ile yapılır.
 | **Kesim hızı** | Programdaki F'nin yüzdesi (Feed Rate Override, %1-250). Kesim sürerken de değişir. |
 | **Sıfırla** | O eksenin iş sıfırını bulunduğu yere alır. |
 | **Başlat** | Yanlış dokunuşa karşı 0,8 saniye basılı tutulur. |
+| **Spindle aç / kapat** | Açmak için 0,8 saniye basılı tutulur, kapatmak tek dokunuştur. Dönerken düğme yeşildir. Devir Mach3'te ayarlı S değeridir. Program çalışırken kullanılamaz. Telefon koparsa spindle dönmeye **devam eder**. |
 | **ACİL DURDUR** | Mach3'ü Reset'e alır. İkinci basış Reset'i kaldırmaz. |
 
 **Ayarlar**: adım boyları, hazır hızlar, ok düğmelerinin yeri, telefondan
@@ -78,6 +79,7 @@ Mach3 kodları **R2.63**'ün `Mach3.exe` dosyasından okunarak doğrulandı. Şa
 * Düğme `276` = Sürekli, `275` = Adım kipi.
 * İş DRO'suna (`800`-`802`) yazmak `G10 L2` çalıştırır: eksen oynamaz.
 * Mach3'ün *Go To Zero*'su X, Y ve Z'yi birlikte sıfıra götürür; kullanılmaz.
+* Düğme `110` spindle'ı aç/kapa yapar; LED `11` döndüğünü gösterir.
 * LED `803`'ün adı *Idle* ama makine **meşgulken** yanar.
 * Kip Adım'dayken ya da Ctrl basılıyken "jog kapat" hareket kartına iletilmez.
 * `InitControl` **1** dönmelidir. 0 dönen eklentiyi Mach3 hareket kartı sayar

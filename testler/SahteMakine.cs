@@ -20,6 +20,7 @@ public sealed class SahteMakine : IMach
     static readonly double[] Azami = { 133.3, 133.3, 16.67 };
     const double Ivme = 600;
 
+    public bool Donuyor, SpindleSagir;
     public bool Artimli, DurdurSagir; public double Kesim = 100;
     public void Mdi(string s)
     {
@@ -34,9 +35,10 @@ public sealed class SahteMakine : IMach
         Basilan.Add(k);
         if (k == 275) Kip = 1;
         else if (k == 276) Kip = 0;
+        else if (k == 110) { if (!SpindleSagir) Donuyor = !Donuyor; Olay("SPINDLE " + Donuyor); }
         else if (k >= 307 && k <= 312) JogOn((k - 307) / 2, (k - 307) % 2 == 0 ? 1 : -1);
         else if (k >= 334 && k <= 336) JogOff(k - 334);
-        else if (k == 1021) { Reset = !Reset; if (Reset) { Durum = 0; Bekliyor = false; for (int i = 0; i < 3; i++) { Hiz[i] = Hedef[i] = 0; _adimHedef[i] = null; } } Olay("RESET " + Reset); }
+        else if (k == 1021) { Reset = !Reset; if (Reset) { Donuyor = false; Durum = 0; Bekliyor = false; for (int i = 0; i < 3; i++) { Hiz[i] = Hedef[i] = 0; _adimHedef[i] = null; } } Olay("RESET " + Reset); }
         else if (k == 1000) { if (!Reset) { Durum = 1; Bekliyor = false; Satir = 0; _program = true; Olay("BASLA"); } }
         else if (k == 1001) { if (Durum == 1) Bekliyor = true; Olay("DURAKLAT"); }
         else if (k == 1003 && DurdurSagir) { }
@@ -87,6 +89,7 @@ public sealed class SahteMakine : IMach
         if (k == 828) return AdimBoyu;
         if (k == 821) return Kesim;
         if (k == 818) return 2400;
+        if (k == 817) return 18000;
         if (k == 813) return Durum == 1 && !Bekliyor ? 24 * Kesim : 0;
         return 0;
     }
@@ -101,6 +104,7 @@ public sealed class SahteMakine : IMach
     {
         if (k == 800) return Reset;
         if (k == 49) return Artimli;
+        if (k == 11) return Donuyor;
         if (k == 803) return Durum != 0;
         if (k == 804) return Durum == 1;
         if (k == 805) return Bekliyor;

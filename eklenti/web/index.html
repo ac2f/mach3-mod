@@ -57,14 +57,16 @@ input[type=range]{flex:1;accent-color:var(--vurgu);height:34px;margin:0;min-widt
 #kagitsayi{display:grid;grid-template-columns:62px 1fr;gap:8px}#kagitsayi button{font-size:22px;font-weight:700}
 #kagitdeger{background:var(--zemin);border:1px solid var(--cizgi);border-radius:10px;min-height:56px;padding:0 14px;width:100%;min-width:0;font-size:26px;text-align:right;user-select:text;-webkit-user-select:text}
 #kagit .iki{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-#program{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-#basla{position:relative;overflow:hidden}
-#basla::after{content:"";position:absolute;inset:0;background:var(--iyi);opacity:.45;transform:scaleX(0);transform-origin:left}
-#basla.tut::after{transform:scaleX(1);transition:transform .8s linear}
+#program{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+#basla,#spindle{position:relative;overflow:hidden}
+#basla::after,#spindle::after{content:"";position:absolute;inset:0;background:var(--iyi);opacity:.45;transform:scaleX(0);transform-origin:left}
+#basla.tut::after,#spindle.tut::after{transform:scaleX(1);transition:transform .8s linear}
+#program button{padding:0 3px;line-height:1.15;font-size:15px}
+#spindle.acik{background:var(--iyi);border-color:var(--iyi);color:#06210f;font-weight:700}
 #alt{z-index:4;position:fixed;left:0;right:0;bottom:0;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:var(--zemin);border-top:1px solid var(--cizgi)}
 #acil{display:block;width:100%;max-width:536px;margin:0 auto;min-height:62px;background:var(--dur);border-color:var(--dur);color:#fff;font-size:21px;font-weight:800}
 #acil.reset{background:var(--yuzey2);border-color:var(--vurgu);color:var(--vurgu)}
-#mesaj{position:fixed;left:12px;right:12px;bottom:calc(96px + env(safe-area-inset-bottom));max-width:536px;margin:0 auto;background:var(--yazi);color:#14171a;border-radius:10px;padding:12px 14px;font-weight:600;z-index:5}
+#mesaj{pointer-events:none;position:fixed;left:12px;right:12px;top:calc(62px + env(safe-area-inset-top));box-shadow:0 4px 18px #000a;max-width:536px;margin:0 auto;background:var(--yazi);color:#14171a;border-radius:10px;padding:12px 14px;font-weight:600;z-index:5}
 .sayfa{max-width:420px;margin:0 auto;padding:24px 16px;display:flex;flex-direction:column;gap:18px}
 #ayarsayfa{padding-bottom:calc(110px + env(safe-area-inset-bottom))}
 .sayfa h1{font-size:24px;margin:0}
@@ -86,7 +88,7 @@ input[type=range]{flex:1;accent-color:var(--vurgu);height:34px;margin:0;min-widt
  #kumanda:not([hidden])~#alt{right:auto;width:calc((100% - 36px)/2.2 + 12px);padding:4px 0 6px 12px;border:0}
  #kumanda:not([hidden])~#alt #acil{min-height:46px}
 }
-@media (prefers-reduced-motion:reduce){#basla.tut::after{transition-timing-function:steps(4)}}
+@media (prefers-reduced-motion:reduce){#basla.tut::after,#spindle.tut::after{transition-timing-function:steps(4)}}
 </style>
 </head>
 <body>
@@ -129,6 +131,7 @@ input[type=range]{flex:1;accent-color:var(--vurgu);height:34px;margin:0;min-widt
     <button id="basla">Başlat (basılı tut)</button>
     <button id="duraklat">Duraklat</button>
     <button id="durdur">Durdur</button>
+    <button id="spindle"></button>
   </div>
 </main>
 <div id="alt" hidden><button id="acil"></button></div>
@@ -143,7 +146,7 @@ input[type=range]{flex:1;accent-color:var(--vurgu);height:34px;margin:0;min-widt
     <label class="yan"><input type="checkbox" id="a_y">Y düğmelerinin yerini değiştir</label>
     <label class="yan"><input type="checkbox" id="a_z">Z düğmelerinin yerini değiştir</label>
   </div>
-  <label class="yan"><input type="checkbox" id="a_prog">Telefondan program başlatılabilsin</label>
+  <label class="yan"><input type="checkbox" id="a_prog">Telefondan program ve spindle başlatılabilsin</label>
   <button class="ana">Kaydet</button>
   <button type="button" id="ayarkapat">Vazgeç</button>
 </form>
@@ -245,7 +248,7 @@ function kur(){
     jogDugme("X",tx?"+":"-",1,2), jogDugme("X",tx?"-":"+",3,2), orta,
     merkez, jogDugme("Z",tz?"-":"+",5,1), jogDugme("Z",tz?"+":"-",5,3));
   h.replaceChildren(...ayar.hizlar.map(v=>{ const b=document.createElement("button"); b.textContent="%"+v; b.dataset.v=v; b.onclick=()=>hizla(v); return b }));
-  $("basla").hidden=!ayar.programDugmeleri; $("program").style.gridTemplateColumns=ayar.programDugmeleri?"":"1fr 1fr";
+  $("basla").hidden=!ayar.programDugmeleri; $("program").style.gridTemplateColumns=ayar.programDugmeleri?"":"repeat(3,1fr)";
   ciz();
 }
 EKSEN.forEach(e=>{
@@ -323,6 +326,8 @@ function ciz(){
   kagitYaz();
   document.querySelectorAll("#konum button").forEach(b=>b.disabled=!serbest||oynuyor);
   $("basla").disabled=!taze||durum.reset||oynuyor||(durum.mesgul&&!durum.bekliyor);
+  if(durum){ const sp=$("spindle"), y=durum.spindle?"Spindle kapat":"Spindle aç"; if(sp.textContent!==y) sp.textContent=y; sp.classList.toggle("acik",durum.spindle);
+    sp.title="Ayarlı devir: S"+durum.s; sp.disabled=!taze||(durum.mesgul)||(!durum.spindle&&(durum.reset||oynuyor)) }
   $("duraklat").disabled=$("durdur").disabled=!taze;
   if(durum&&performance.now()-hizElde>1000){ const v=Math.round(durum.hiz); $("hiz").value=v; $("hizyazi").textContent="%"+v }
   document.querySelectorAll("#hizlar button").forEach(b=>b.setAttribute("aria-pressed",+b.dataset.v===+$("hiz").value));
@@ -331,11 +336,18 @@ function ciz(){
 $("acil").onpointerdown=o=>{ if(!(durum&&durum.reset)){ o.preventDefault(); hepsiniBirak(); gonder("acil"); if(!bagli) mesaj("Bağlantı yok! Tezgâhtaki acil stop düğmesine basın."); $("acil").dataset.bastim=1 } };
 $("acil").onclick=o=>{ if($("acil").dataset.bastim){ delete $("acil").dataset.bastim; return }
   if(durum&&durum.reset){ sor("Tezgâh güvende mi? Reset kaldırılacak.",()=>gonderTaze("resetcik")) } else gonder("acil") };
-let tut=0;
-const birakBasla=()=>{ clearTimeout(tut); $("basla").classList.remove("tut") };
-$("basla").onpointerdown=()=>{ $("basla").classList.add("tut"); tut=setTimeout(()=>{ birakBasla(); titre(); gonderTaze("program basla") },800) };
-$("basla").onpointerup=$("basla").onpointerleave=$("basla").onpointercancel=birakBasla;
-$("basla").oncontextmenu=o=>o.preventDefault();
+// Hareket ya da dönme başlatan düğme: yanlış dokunuşa karşı 0,8 sn basılı tutulur.
+function basiliTut(d,uygun,yap){
+  let tut=0;
+  const birak=()=>{ if(tut&&d.classList.contains("tut")) mesaj("Başlatmak için basılı tutun."); clearTimeout(tut); tut=0; d.classList.remove("tut") };
+  d.onpointerdown=()=>{ if(!uygun()) return; clearTimeout(tut); d.classList.add("tut"); tut=setTimeout(()=>{ d.classList.remove("tut"); tut=0; titre(); yap() },800) };
+  d.onpointerup=d.onpointerleave=d.onpointercancel=birak; d.oncontextmenu=o=>o.preventDefault();
+}
+basiliTut($("basla"),()=>true,()=>gonderTaze("program basla"));
+// Kapatmak tek dokunuş. Açarken biten uzun basışın "click"i hemen geri kapatmasın.
+let spindleAcildi=0;
+basiliTut($("spindle"),()=>!!durum&&!durum.spindle,()=>{ spindleAcildi=performance.now(); gonderTaze("spindle ac") });
+$("spindle").onclick=()=>{ if(durum&&durum.spindle&&performance.now()-spindleAcildi>1500) gonder("spindle kapat") };
 $("duraklat").onclick=()=>gonder("program duraklat");
 $("durdur").onclick=()=>gonder("program durdur");
 
