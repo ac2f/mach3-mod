@@ -20,7 +20,7 @@ namespace Mach3Uzaktan
 
         readonly int _port;
         readonly string _pin;
-        readonly byte[] _sayfa;
+        readonly Dictionary<string, byte[]> _sayfalar;   // yol -> içerik; listede olmayan hiçbir şey verilmez
         readonly Action<Istemci, string> _komut;
         readonly Action<Istemci> _koptu;
         readonly Func<string> _dosya;
@@ -31,9 +31,9 @@ namespace Mach3Uzaktan
         volatile bool _kapandi;
         int _sayac, _baglanti;
 
-        public Sunucu(int port, string pin, byte[] sayfa, Action<Istemci, string> komut, Action<Istemci> koptu, Func<string> dosya)
+        public Sunucu(int port, string pin, Dictionary<string, byte[]> sayfalar, Action<Istemci, string> komut, Action<Istemci> koptu, Func<string> dosya)
         {
-            _port = port; _pin = pin; _sayfa = sayfa; _komut = komut; _koptu = koptu; _dosya = dosya;
+            _port = port; _pin = pin; _sayfalar = sayfalar; _komut = komut; _koptu = koptu; _dosya = dosya;
         }
 
         public void Baslat()
@@ -119,7 +119,12 @@ namespace Mach3Uzaktan
             string[] p = ilk.Split(' ');
             if (p.Length < 2 || p[0] != "GET") { Yanit(s, "405 Method Not Allowed", "text/plain", new byte[0]); return; }
             string yol = p[1].Split('?')[0];
-            if (yol == "/") { Yanit(s, "200 OK", "text/html; charset=utf-8", _sayfa); return; }
+            byte[] sayfa;
+            if (_sayfalar.TryGetValue(yol, out sayfa))
+            {
+                Yanit(s, "200 OK", yol.EndsWith(".png") ? "image/png" : yol.EndsWith(".webmanifest") ? "application/manifest+json" : "text/html; charset=utf-8", sayfa);
+                return;
+            }
             if (yol == "/dosya") { DosyaGonder(s, b); return; }
             if (yol != "/ws") { Yanit(s, "404 Not Found", "text/plain", new byte[0]); return; }
 

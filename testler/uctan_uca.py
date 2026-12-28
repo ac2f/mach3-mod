@@ -109,8 +109,8 @@ def t_hizli():
 def t_spindle():
     w = WS().giris(); w.taze("spindle ac"); bekle(lambda: w.oku("durum")["spindle"], ne="açılmadı")
     w.yaz("spindle kapat"); bekle(lambda: not w.oku("durum")["spindle"], ne="kapanmadı")
-def http(baslik=""):
-    s = socket.create_connection(("127.0.0.1", PORT), 5); s.sendall(f"GET /dosya HTTP/1.1\r\nHost: x\r\n{baslik}\r\n".encode()); b = b""
+def http(baslik="", adres="/dosya"):
+    s = socket.create_connection(("127.0.0.1", PORT), 5); s.sendall(f"GET {adres} HTTP/1.1\r\nHost: x\r\n{baslik}\r\n".encode()); b = b""
     while v := s.recv(65536): b += v
     return int(b.split()[1]), b.partition(b"\r\n\r\n")[2]
 def t_dosya():
@@ -119,6 +119,13 @@ def t_dosya():
     w = WS(); w.yaz("giris 1234"); a = w.oku("giris")["anahtar"]; kod, g = http(f"X-Anahtar: {a}\r\n")
     yol = os.environ.get("MACH3_UZAKTAN_DOSYA")
     assert (kod, g) == (200, open(yol, "rb").read()) if yol else kod == 404, kod
+def t_uygulama():
+    """Ana ekrana ekleme dosyaları PIN'siz açılır; başka hiçbir dosya verilmez."""
+    kod, g = http(adres="/uygulama.webmanifest"); m = json.loads(g); assert kod == 200 and m["display"] == "standalone"
+    for i in m["icons"] + [{"src": "/ikon-180.png", "sizes": "180x180"}]:
+        kod, g = http(adres=i["src"]); en, boy = struct.unpack(">II", g[16:24]); assert kod == 200 and g[:4] == b"\x89PNG" and f"{en}x{boy}" == i["sizes"], i
+    kod, g = http(adres="/"); assert kod == 200 and b"YOL.JS*/" not in g and b"uygulama.webmanifest" in g
+    for k in ("/yol.js", "/index.html", "/../ayarlar.json", "/ikon-1.png", "//"): assert http(adres=k)[0] == 404, k
 def t_reset():
     w = WS().giris(); w.yaz("acil"); w.yaz("acil"); bekle(lambda: w.oku("durum")["reset"], ne="reset yok"); w.taze("bas 9 X +"); assert "Reset" in w.oku("mesaj")["m"]
     w.taze("resetcik"); bekle(lambda: not w.oku("durum")["reset"], ne="çıkmadı")

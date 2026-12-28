@@ -34,6 +34,8 @@ derleme Windows'la gelen .NET 4 ile yapılır.
 | **Kesim hızı** | Programdaki F'nin yüzdesi (Feed Rate Override, %1-250). Kesim sürerken de değişir. |
 | **Sıfırla** | O eksenin iş sıfırını bulunduğu yere alır. |
 | **Başlat** | Yanlış dokunuşa karşı 0,8 saniye basılı tutulur. |
+| **Program > Satırlar** | Dosyadaki yorumları, takım değişimlerini (M6) ve duraklamaları (M0/M1) satır numarasıyla listeler; **Tüm kod** bütün satırları gösterir. Yürütülen satır işaretlidir. Uzun yoruma dokununca tamamı okunur. Çizimde de son geçilen yorum üstte yazar. |
+| **Ana ekrana ekle** | iPhone: Safari'de Paylaş > Ana Ekrana Ekle. Android: ⋮ > Ana ekrana ekle. Sayfa `http` olduğu için bazı Android sürümleri bunu tarayıcı sekmesinde açar; o zaman Ayarlar > **Tam ekran yap**. Bilgisayarın IP adresi değişirse simge çalışmaz; modemden sabit IP verin. |
 | **Spindle aç / kapat** | Açmak için 0,8 saniye basılı tutulur, kapatmak tek dokunuştur. Dönerken düğme yeşildir. Devir Mach3'te ayarlı S değeridir. Program çalışırken kullanılamaz. Telefon koparsa spindle dönmeye **devam eder**. |
 | **ACİL DURDUR** | Mach3'ü Reset'e alır. İkinci basış Reset'i kaldırmaz. |
 

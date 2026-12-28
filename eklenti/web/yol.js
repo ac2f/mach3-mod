@@ -38,16 +38,21 @@ async function coz(metin){
     for(let k=1;k<m;k++){ const t=t0+f*k/m,b=[0,0,0]; b[D[0]]=ma+r*Math.cos(t); b[D[1]]=mo+r*Math.sin(t); b[D[2]]=b0[D[2]]+(b1[D[2]]-b0[D[2]])*k/m; ekle(b[0],b[1],b[2],1,satir) }
     ekle(hx,hy,hz,1,satir);
   }
+  const yorum=[]; let takim;                 // {s:satır, y:yazı, onemli}: yorumlar, takım değişimi, program duruşu
   const satirlar=metin.split(/\r\n|\n|\r/), re=/([A-Z])\s*([-+]?(?:\d+\.?\d*|\.\d+))/g;
   let son=performance.now();
   for(let i=0;i<satirlar.length;i++){
     if((i&255)===0&&performance.now()-son>25){ await bekle(); son=performance.now() }   // ACİL düğmesi hep yanıt versin
-    let s=satirlar[i]; if(!s) continue;
-    s=s.replace(/\([^)]*\)?/g,"").replace(/;.*/,"").toUpperCase(); if(s.trimStart()[0]==="%"||s.trimStart()[0]==="/") continue;
+    let s=satirlar[i], not=""; if(!s) continue;
+    if(s.includes("(")||s.includes(";")) s=s.replace(/\(([^)]*)\)?|;(.*)/g,(_,a,b)=>{ const t=(a===undefined?b:a).replace(/^\s*MSG\s*,/i,"").trim(); if(t) not+=(not?" · ":"")+t; return "" });
+    const yorumYeri=yorum.length; if(not) yorum.push({s:i+1,y:not,onemli:false});
+    s=s.toUpperCase(); if(s.trimStart()[0]==="%"||s.trimStart()[0]==="/") continue;
     if(/[#\[]/.test(s)){ uyari.add("değişken/ifade"); continue }
-    const w={}, G=[]; let m, bitti=false; re.lastIndex=0;
-    while((m=re.exec(s))){ const v=+m[2]; if(m[1]==="G") G.push(v); else if(m[1]==="M"){ if(v===2||v===30) bitti=true; else if(v===98||v===97) uyari.add("alt program") } else w[m[1]]=v }
-    let atla=false, cevrim=false;
+    const w={}, G=[]; let m, bitti=false, olay=0; re.lastIndex=0;
+    while((m=re.exec(s))){ const v=+m[2]; if(m[1]==="G") G.push(v); else if(m[1]==="M"){ if(v===2||v===30) bitti=true; else if(v===6) olay=1; else if(v===0||v===1) olay=2; else if(v===98||v===97) uyari.add("alt program") } else w[m[1]]=v }
+    if(w.T!==undefined) takim=w.T;
+    if(olay){ const y=(olay===1?"Takım değiştir"+(takim===undefined?"":": T"+takim):"Program burada duraklar")+(not?" · "+not:""); yorum[yorumYeri]={s:i+1,y,onemli:true} }
+    let atla=false;
     for(const v of G){
       if(v===0||v===1||v===2||v===3) g=v;
       else if(v===17||v===18||v===19) duz=v; else if(v===20) birim=25.4; else if(v===21) birim=1;
@@ -73,7 +78,7 @@ async function coz(metin){
     }
     if(bitti) break;
   }
-  return {n,P,T,S,kutu:kutu[0]<=kutu[3]?kutu:n?tum:null,uyari:[...uyari],satirSayisi:satirlar.length};
+  return {n,P,T,S,kutu:kutu[0]<=kutu[3]?kutu:n?tum:null,uyari:[...uyari],satirSayisi:satirlar.length,satirlar,yorum};
 }
 
 // ---- çizim: alt katman yol (seyrek), üst katman takım (her durumda) ----
@@ -133,7 +138,7 @@ function ucCiz(){
   sek(); c.strokeStyle=RENK.takim; c.lineWidth=2; sek();
 }
 function durum(d){
-  uc=d.is; satir=d.satir; if(!acik||!W) return;
+  uc=d.is; satir=d.satir; if(!acik||!W) return; kodDurum();
   const b=bitenSira();
   if(yol&&cizili&&!bekleyen){
     if(b<biten) return tamCiz();
@@ -141,6 +146,41 @@ function durum(d){
   }
   if(takip){ const x=kx+u(uc[0],uc[1])*ol, y=ky-v(uc[0],uc[1],uc[2])*ol; if(x<W*.15||x>W*.85||y<H*.15||y>H*.85){ kx+=W/2-x; ky+=H/2-y; return tamCiz() } }
   ucCiz(); bilgi();
+}
+
+// ---- satır listesi: yalnız görünen satırlar çizilir, 300 bin satırda da akar ----
+let kodda=false, tumu=false, elle=-1e9, sonVurgu=-1;
+const AZAMI_BOY=8e6;                         // tarayıcının kaldırdığı öğe yüksekliği sınırlı
+function yorumSira(){                        // yürütülen satırdan önceki son yorum; yoksa -1
+  if(!yol||!(satir>0)) return -1; let a=0,b=yol.yorum.length; while(a<b){ const o=(a+b)>>1; if(yol.yorum[o].s<=satir) a=o+1; else b=o } return a-1;
+}
+function kodCiz(kaydir){
+  if(!kodda||!acik) return;
+  const k=$("kod"), ic=$("kodic"), n=yol?(tumu?yol.satirlar.length:yol.yorum.length):0, R=tumu?30:50, gor=k.clientHeight;
+  $("kodbos").hidden=n>0; $("kodbos").textContent=!dosya.ad?"Mach3'te yüklü dosya yok.":!yol?(hata||"Yükleniyor…"):"Bu dosyada yorum satırı yok.";
+  const gercek=n*R+60, boy=Math.min(AZAMI_BOY,gercek); ic.style.height=boy+"px";
+  const carp=boy>gor?(gercek-gor)/(boy-gor):1, v=tumu?(satir>0?satir-1:-1):yorumSira();
+  if(kaydir&&v>=0) k.scrollTop=Math.max(0,(v*R-gor/3)/carp);
+  sonVurgu=v;
+  const ust=k.scrollTop*carp, i0=Math.max(0,Math.floor(ust/R)), i1=Math.min(n,Math.ceil((ust+gor)/R)+1), l=[];
+  for(let i=i0;i<i1;i++){
+    const y=tumu?null:yol.yorum[i], d=document.createElement("div"), no=document.createElement("span"), t=document.createElement("b");
+    no.textContent=tumu?i+1:y.s; t.textContent=tumu?yol.satirlar[i].slice(0,300):y.y;
+    d.className=(i===v?"su ":"")+(tumu?(/[(;]/.test(yol.satirlar[i])?"not":""):y.onemli?"onemli":""); d.style.height=R+"px";
+    d.style.top=(k.scrollTop+i*R-ust)+"px"; d.append(no,t); l.push(d);
+  }
+  $("kodsatir").className=tumu?"tumu":""; $("kodsatir").replaceChildren(...l);
+}
+function kodDurum(){                         // program ilerledikçe
+  const i=yorumSira(), y=i<0?"":yol.yorum[i].y, e=$("yolyorum");
+  if(e.textContent!==y) e.textContent=y; e.hidden=!y||kodda;
+  if(kodda&&(tumu?(satir>0?satir-1:-1):i)!==sonVurgu) kodCiz(performance.now()-elle>5000);
+}
+function kodYap(b,t){
+  kodda=b; tumu=t; elle=-1e9; $("kod").hidden=!b;
+  for(const [ad,g] of [["yolkod",!b],["yolsigdir",!b],["yoltakip",!b],["yolegik",!b],["kodcizim",b],["kodyorum",b],["kodtumu",b]]) $(ad).hidden=!g;
+  $("kodyorum").setAttribute("aria-pressed",!t); $("kodtumu").setAttribute("aria-pressed",t);
+  if(b){ $("kod").scrollTop=0; kodCiz(true) } kodDurum();
 }
 
 // ---- dosya ----
@@ -154,22 +194,25 @@ function bilgi(){
   else{ const k=yol.kutu;
     s=dosya.ad+" · satır "+Math.min(satir,yol.satirSayisi)+"/"+yol.satirSayisi+(k?` · X ${mm(k[0])}…${mm(k[3])} · Y ${mm(k[1])}…${mm(k[4])} · Z ${mm(k[2])}…${mm(k[5])}`:"");
     if(yol.uyari.length) s+=" · Çizim eksik olabilir: "+yol.uyari.join(", ") }
-  if($("yolbilgi").textContent!==s) $("yolbilgi").textContent=s;
+  if($("yolbilgi").textContent!==s){ $("yolbilgi").textContent=s; if(!yol) kodCiz() }
+}
+function metinYap(b){                        // yorumlardaki Türkçe harfler: UTF-8 değilse Windows Türkçesi
+  try{ return new TextDecoder("utf-8",{fatal:true}).decode(b) }catch(e){ return new TextDecoder("windows-1254").decode(b) }
 }
 async function yukle(){
   if(!acik||yukleniyor||!anahtar) return;
-  if(!dosya.ad){ if(yol){ yol=null; yuklu=""; tamCiz() } hata=""; return bilgi() }
+  if(!dosya.ad){ if(yol){ yol=null; yuklu=""; tamCiz(); kodDurum() } hata=""; return bilgi() }
   const istenen=dosya.ad+dosya.imza; if(yuklu===istenen) return;
   yukleniyor=true; hata=""; yol=null; tamCiz(); bilgi();
   try{
     const y=await fetch("/dosya",{headers:{"X-Anahtar":anahtar}});
     if(!y.ok) throw new Error(y.status===413?"dosya çok büyük (40 MB üstü).":"dosya okunamadı.");
-    const c=await coz(new TextDecoder("latin1").decode(await y.arrayBuffer()));
+    const c=await coz(metinYap(await y.arrayBuffer()));
     if(istenen===dosya.ad+dosya.imza){ yol=c; yuklu=istenen; if(!c.n) hata="çizilecek hareket bulunamadı." }
   }catch(e){ hata=e instanceof TypeError?"bağlantı koptu.":e.message; yuklu="" }
   yukleniyor=false; bilgi();
   if(istenen!==dosya.ad+dosya.imza) return yukle();
-  sigdir();
+  sigdir(); $("kod").scrollTop=0; kodCiz(true); kodDurum();
 }
 
 // ---- parmak ----
@@ -190,14 +233,17 @@ function kur(){
   t.onwheel=o=>{ o.preventDefault(); const r=t.getBoundingClientRect(); buyut(Math.exp(-o.deltaY*.0015),o.clientX-r.left,o.clientY-r.top); oynat() };
   $("yolegik").onclick=()=>{ egik=!egik; $("yolegik").setAttribute("aria-pressed",egik); sigdir() };
   $("yolsigdir").onclick=sigdir;
+  $("yolkod").onclick=()=>kodYap(true,false); $("kodcizim").onclick=()=>kodYap(false,false); $("kodyorum").onclick=()=>kodYap(true,false); $("kodtumu").onclick=()=>kodYap(true,true);
+  $("kod").onscroll=()=>kodCiz(false); $("kod").onpointerdown=$("kod").onwheel=()=>{ elle=performance.now() };
+  $("kodsatir").onclick=o=>{ const d=o.target.closest("div"), t=d&&d.lastChild; if(t&&(t.scrollWidth>t.clientWidth||t.scrollHeight>t.clientHeight+2)) mesaj(t.textContent) };
   $("yoltakip").onclick=()=>takipYap(!takip);
-  new ResizeObserver(()=>{ if(!acik) return; const w=W,h=H; boyut(); if(!w||Math.abs(w-W)>40||Math.abs(h-H)>120) sigdir(); else tamCiz() }).observe(t);
+  new ResizeObserver(()=>{ if(!acik) return; const w=W,h=H; boyut(); kodCiz(); if(!w||Math.abs(w-W)>40||Math.abs(h-H)>120) sigdir(); else tamCiz() }).observe(t);
 }
 function takipYap(b){ takip=b; $("yoltakip").setAttribute("aria-pressed",b); if(b&&uc){ const x=kx+u(uc[0],uc[1])*ol,y=ky-v(uc[0],uc[1],uc[2])*ol; kx+=W/2-x; ky+=H/2-y; tamCiz() } }
 function buyut(s,x,y){ const e=ol; ol=Math.min(400,Math.max(.005,ol*s)); s=ol/e; kx=x-(x-kx)*s; ky=y-(y-ky)*s }
 return {
   kur, durum, coz,
-  goster(b){ acik=b; if(b){ boyut(); sigdir(); bilgi(); yukle() } },
+  goster(b){ acik=b; if(b){ boyut(); sigdir(); bilgi(); yukle(); kodCiz(true) } },
   dosyaGeldi(d){ dosya=d; bilgi(); yukle() },
   anahtarGeldi(a){ anahtar=a; hata=""; yukle() },
   bak(){ return {yol,ol,kx,ky,biten,uc,acik,W,H} }

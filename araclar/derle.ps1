@@ -8,9 +8,10 @@ $Cikti = (Resolve-Path $Cikti).Path
 $gecici = Join-Path ([IO.Path]::GetTempPath()) ('mach3uzaktan_' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory $gecici | Out-Null
 try {
+    $web = Get-ChildItem (Join-Path $kok 'eklenti\web') -File | ForEach-Object { "/resource:$($_.FullName),$($_.Name)" }
     $kaynak = Get-ChildItem (Join-Path $kok 'eklenti\*.cs') | ForEach-Object { $_.FullName }
     & (Join-Path $net 'csc.exe') /nologo /target:library /platform:x86 /optimize+ /warnaserror+ /codepage:65001 `
-        "/out:$gecici\Mach3UzaktanCekirdek.dll" "/resource:$kok\eklenti\web\index.html,index.html" "/resource:$kok\eklenti\web\yol.js,yol.js" `
+        "/out:$gecici\Mach3UzaktanCekirdek.dll" $web `
         /r:System.Web.Extensions.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll $kaynak
     if ($LASTEXITCODE) { throw 'C# derlenemedi.' }
 

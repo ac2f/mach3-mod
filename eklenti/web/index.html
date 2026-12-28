@@ -6,6 +6,10 @@
 <meta name="theme-color" content="#14171a">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Mach3">
+<link rel="manifest" href="/uygulama.webmanifest">
+<link rel="icon" href="/ikon-192.png">
+<link rel="apple-touch-icon" href="/ikon-180.png">
 <title>Mach3 Uzaktan</title>
 <style>
 :root{--zemin:#14171a;--yuzey:#1f2428;--yuzey2:#2b3237;--cizgi:#3a434a;--yazi:#eef1f2;--soluk:#9aa6ad;--vurgu:#f2b134;--koyu:#1a1403;--dur:#d63a2f;--iyi:#58c08a}
@@ -51,7 +55,16 @@ input[type=range]{flex:1;accent-color:var(--vurgu);height:34px;margin:0;min-widt
 #yolkutu{display:flex;flex-direction:column;gap:8px;height:max(250px,calc(100dvh - 410px))}
 #tuval{position:relative;flex:1;min-height:0;overflow:hidden;background:#0f1214;border:1px solid var(--cizgi);border-radius:10px;touch-action:none}
 #tuval canvas{position:absolute;left:0;top:0;width:100%;height:100%;transform-origin:0 0;pointer-events:none}
-#yolarac{margin:-54px 8px 8px;position:relative;z-index:1;justify-content:flex-end;pointer-events:none}#yolarac button{flex:none;min-height:38px;padding:0 12px;font-size:14px;pointer-events:auto}
+#yolarac{margin:-54px 8px 8px;position:relative;z-index:1;justify-content:flex-end;pointer-events:none}#yolarac button{flex:none;min-height:38px;padding:0 11px;font-size:14px;pointer-events:auto}
+#yolyorum{position:absolute;left:8px;right:8px;top:8px;z-index:1;pointer-events:none;background:#14171ae0;border-left:3px solid var(--vurgu);border-radius:6px;padding:6px 10px;font-weight:600;font-size:15px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+#tuvalsar{position:relative;flex:1;min-height:0;display:flex}
+#kod{position:absolute;inset:0;overflow:auto;background:#0f1214;border:1px solid var(--cizgi);border-radius:10px;overscroll-behavior:contain}
+#kodic{position:relative}#kodbos{position:absolute;inset:0 0 50px;display:flex;align-items:center;justify-content:center;color:var(--soluk);padding:16px;text-align:center}
+#kodsatir div{position:absolute;left:0;right:0;display:grid;grid-template-columns:62px 1fr;gap:10px;align-items:center;padding-right:10px;border-bottom:1px solid #1f2428}
+#kodsatir span{color:var(--soluk);font-size:13px;text-align:right;font-variant-numeric:tabular-nums}
+#kodsatir b{font-weight:500;font-size:15px;line-height:1.25;max-height:2.5em;overflow:hidden;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+#kodsatir.tumu b{display:block;font:14px/1.4 Consolas,"Roboto Mono",monospace;white-space:pre;text-overflow:ellipsis}#kodsatir .not b{color:var(--iyi)}#kodsatir .onemli b{color:var(--vurgu)}
+#kodsatir .su{background:#f2b13433;box-shadow:inset 3px 0 var(--vurgu)}
 #yolbilgi{font-size:13px;color:var(--soluk);overflow-wrap:anywhere}
 #kagit{position:fixed;inset:0;background:#000a;z-index:3}
 #kagit form{position:absolute;left:0;right:0;bottom:calc(83px + env(safe-area-inset-bottom));max-width:560px;margin:0 auto;padding:18px 16px;background:var(--yuzey);border-radius:16px 16px 0 0;display:flex;flex-direction:column;gap:12px;max-height:calc(100dvh - 90px);overflow:auto}
@@ -83,7 +96,7 @@ input[type=range]{flex:1;accent-color:var(--vurgu);height:34px;margin:0;min-widt
 /* yatay telefon: solda konum + program + acil, sağda jog; kaydırma yok */
 @media (orientation:landscape) and (max-height:520px){
  main{max-width:none;display:grid;grid-template-columns:1fr 1.2fr;grid-template-rows:auto auto auto 1fr;gap:5px 12px;padding:8px 12px}
- #ust{min-height:38px}#ust button,.eksen button,.secim button,#program button,#kesim button{min-height:36px}#basliklar{display:none}
+ #ust{min-height:38px;max-height:38px}#hal{font-size:14px;line-height:1.15}#gecikme{display:none}#ust button,.eksen button,.secim button,#program button,#kesim button{min-height:36px}#basliklar{display:none}
  .eksen{padding-block:0}.eksen .is{font-size:21px;min-height:34px}.eksen .makine{font-size:14px}#kesim{gap:6px}#konum{gap:3px}#yolarac{margin-top:-52px}#program{align-self:start}#program button{padding:0 4px;font-size:14px;line-height:1.15}
  #jogkutu,#yolkutu{grid-column:2;grid-row:1/5;gap:6px}#yolkutu{height:calc(100dvh - 16px)}#kagit form{bottom:0;left:auto;width:54%;border-radius:16px 0 0 0;max-height:100dvh}#hizlar{display:none}
  #jog{grid-template-rows:repeat(3,calc((100dvh - 116px)/3))}
@@ -121,8 +134,9 @@ input[type=range]{flex:1;accent-color:var(--vurgu);height:34px;margin:0;min-widt
     <div class="secim" id="hizlar" role="group" aria-label="Hazır hızlar"></div>
   </div>
   <div id="yolkutu" hidden>
-    <div id="tuval" role="img" aria-label="Takım yolu ve takımın canlı konumu"><canvas id="yolc"></canvas><canvas id="ucc"></canvas></div>
-    <div class="secim" id="yolarac"><button id="yolsigdir">Sığdır</button><button id="yoltakip" aria-pressed="false">Takip et</button><button id="yolegik" aria-pressed="false">3B</button></div>
+    <div id="tuvalsar"><div id="tuval" role="img" aria-label="Takım yolu ve takımın canlı konumu"><canvas id="yolc"></canvas><canvas id="ucc"></canvas></div><div id="yolyorum" hidden></div>
+      <div id="kod" tabindex="0" aria-label="Program satırları" hidden><div id="kodbos"></div><div id="kodic"><div id="kodsatir"></div></div></div></div>
+    <div class="secim" id="yolarac"><button id="kodcizim" hidden>Çizim</button><button id="kodyorum" hidden>Yorumlar</button><button id="kodtumu" hidden>Tüm kod</button><button id="yolkod">Satırlar</button><button id="yolsigdir">Sığdır</button><button id="yoltakip" aria-pressed="false">Takip et</button><button id="yolegik" aria-pressed="false">3B</button></div>
     <div id="yolbilgi"></div>
     <div id="kesim">
       <span>Kesim hızı<small id="gercek"></small></span>
@@ -151,6 +165,8 @@ input[type=range]{flex:1;accent-color:var(--vurgu);height:34px;margin:0;min-widt
   <label class="yan"><input type="checkbox" id="a_prog">Telefondan program ve spindle başlatılabilsin</label>
   <button class="ana">Kaydet</button>
   <button type="button" id="ayarkapat">Vazgeç</button>
+  <div id="uygulama"><p><b>Ana ekrana ekle:</b> <span id="ekleyazi"></span></p></div>
+  <button type="button" id="tamekran" hidden>Tam ekran yap</button>
 </form>
 <div id="kagit" hidden><form role="dialog" aria-modal="true" aria-labelledby="kagitbaslik">
   <h2 id="kagitbaslik"></h2><p id="kagityazi"></p>
@@ -378,6 +394,13 @@ $("ayarac").onclick=()=>{
   $("a_adim").value=ayar.adimlar.map(a=>String(a).replace(".",",")).join("  "); $("a_hiz").value=ayar.hizlar.join("  ");
   ["x","y","z"].forEach((e,i)=>$("a_"+e).checked=ayar.ters[i]); $("a_prog").checked=ayar.programDugmeleri; sayfa("ayar");
 };
+// ---- ana ekran uygulaması ----
+const uygulamada=matchMedia("(display-mode:standalone)").matches||navigator.standalone===true, iOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+$("uygulama").hidden=uygulamada;
+$("ekleyazi").textContent=iOS?"Safari'de Paylaş düğmesine, sonra \"Ana Ekrana Ekle\"ye dokunun.":"tarayıcının ⋮ menüsünden \"Ana ekrana ekle\"yi seçin.";
+$("tamekran").hidden=uygulamada||!document.fullscreenEnabled;
+$("tamekran").onclick=()=>{ if(document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen({navigationUI:"hide"}).then(()=>sayfa("kumanda"),()=>mesaj("Tam ekran açılamadı.")) };
+document.addEventListener("fullscreenchange",()=>{ hepsiniBirak(); $("tamekran").textContent=document.fullscreenElement?"Tam ekrandan çık":"Tam ekran yap" });
 $("ayarkapat").onclick=()=>sayfa("kumanda");
 $("ayarsayfa").onsubmit=o=>{
   o.preventDefault();

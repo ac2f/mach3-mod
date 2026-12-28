@@ -1,6 +1,7 @@
 // Mach3'ün çağırdığı giriş noktaları. giris.il bunları düz C dışa aktarımı
 // yapar. Hiçbir istisna Mach3'e sızmamalı: sızarsa Mach3 kapanır.
 using System;
+using System.Collections.Generic;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
@@ -178,7 +179,7 @@ namespace Mach3Uzaktan
         {
             if (_sunucu != null) { _jog.HepsiniDurdur(); _sunucu.Kapat(); _sunucu = null; }
             _sonDeneme = Saat.ElapsedMilliseconds;
-            Sunucu s = new Sunucu(_ayar.port, _ayar.pin, Sayfa(), Komut, Koptu, delegate { return _dosya; });
+            Sunucu s = new Sunucu(_ayar.port, _ayar.pin, Sayfalar(), Komut, Koptu, delegate { return _dosya; });
             try
             {
                 s.Baslat();
@@ -193,16 +194,23 @@ namespace Mach3Uzaktan
             }
         }
 
-        static byte[] Sayfa() { return Encoding.UTF8.GetBytes(Kaynak("index.html").Replace("/*YOL.JS*/", Kaynak("yol.js"))); }
+        static Dictionary<string, byte[]> Sayfalar()
+        {
+            Dictionary<string, byte[]> d = new Dictionary<string, byte[]>();
+            Encoding u = Encoding.UTF8;
+            d["/"] = u.GetBytes(u.GetString(Kaynak("index.html")).Replace("/*YOL.JS*/", u.GetString(Kaynak("yol.js"))));
+            foreach (string ad in new string[] { "uygulama.webmanifest", "ikon-180.png", "ikon-192.png", "ikon-512.png" }) d["/" + ad] = Kaynak(ad);
+            return d;
+        }
 
-        static string Kaynak(string ad)
+        static byte[] Kaynak(string ad)
         {
             using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream(ad))
             {
                 byte[] b = new byte[s.Length];
                 int o = 0, n;
                 while (o < b.Length && (n = s.Read(b, o, b.Length - o)) > 0) o += n;
-                return Encoding.UTF8.GetString(b);
+                return b;
             }
         }
 
