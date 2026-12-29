@@ -83,7 +83,7 @@ async function coz(metin){
 
 // ---- çizim: alt katman yol (seyrek), üst katman takım (her durumda) ----
 const $=id=>document.getElementById(id), RENK={hizli:"#4a5660",kesim:"#6fb7e8",biten:"#58c08a",takim:"#f2b134",cizgi:"#3a434a"};
-let yol=null, egik=false, takip=false, ol=1,kx=0,ky=0, cizili=null, biten=0, acik=false, W=0,H=0,dpr=1, bekleyen=0, uc=null, satir=0;
+let yol=null, egik=false, takip=false, ol=1,kx=0,ky=0, cizili=null, biten=0, acik=false, W=0,H=0,dpr=1, bekleyen=0, uc=null, satir=0, isaretli=null;
 const C30=Math.cos(Math.PI/6);
 const u=(x,y)=>egik?(x-y)*C30:x, v=(x,y,z)=>egik?(x+y)*.5+z:y;
 
@@ -118,7 +118,7 @@ function tamCiz(){
   const e=$("yolc"), c=e.getContext("2d"); e.style.transform="none"; c.setTransform(dpr,0,0,dpr,0,0); c.clearRect(0,0,W,H); c.lineJoin="round";
   c.strokeStyle=RENK.cizgi; c.lineWidth=1; c.beginPath();
   const s=Math.max(W,H)/ol*2; for(const [a,b] of [[1,0],[0,1]]){ c.moveTo(kx-u(a*s,b*s)*ol,ky+v(a*s,b*s,0)*ol); c.lineTo(kx+u(a*s,b*s)*ol,ky-v(a*s,b*s,0)*ol) } c.stroke();
-  c.fillStyle="#9aa6ad"; c.font="12px sans-serif"; c.fillText("X0 Y0",kx+5,ky-5);
+  c.fillStyle="#9aa6ad"; c.font="12px sans-serif"; c.fillText("X0 Y0",kx+5,ky-5); if(!egik) c.fillText("Gitmek için bir noktaya dokunun",8,18);
   biten=bitenSira();
   if(yol){ parca(c,0,yol.n,0,RENK.hizli,1); parca(c,biten,yol.n,1,RENK.kesim,1.4); parca(c,0,biten,1,RENK.biten,2) }
   cizili={ol,kx,ky}; ucCiz();
@@ -128,7 +128,9 @@ function oynat(){                            // parmak hareketi: hazır resmi ka
   ucCiz(); clearTimeout(bekleyen); bekleyen=setTimeout(tamCiz,90);
 }
 function ucCiz(){
-  const c=$("ucc").getContext("2d"); c.setTransform(dpr,0,0,dpr,0,0); c.clearRect(0,0,W,H); if(!uc) return;
+  const c=$("ucc").getContext("2d"); c.setTransform(dpr,0,0,dpr,0,0); c.clearRect(0,0,W,H);
+  if(isaretli){ const x=kx+u(isaretli[0],isaretli[1])*ol, y=ky-v(isaretli[0],isaretli[1],0)*ol; c.strokeStyle=c.fillStyle="#ff7a6e"; c.lineWidth=2; c.beginPath(); c.arc(x,y,11,0,7); c.stroke(); c.beginPath(); c.arc(x,y,3,0,7); c.fill() }
+  if(!uc) return;
   const x=kx+u(uc[0],uc[1])*ol, y=ky-v(uc[0],uc[1],uc[2])*ol;
   if(x<0||y<0||x>W||y>H){                    // görüntü dışında: kenarda yönünü göster
     const a=Math.atan2(y-H/2,x-W/2), k=Math.min((W/2-14)/Math.abs(Math.cos(a)||1e-9),(H/2-14)/Math.abs(Math.sin(a)||1e-9));
@@ -217,11 +219,18 @@ async function yukle(){
 
 // ---- parmak ----
 const parmak=new Map();
-function kur(){
+let dokunma=null;                            // kısa dokunuş = "buraya git"
+function dokun(x,y,git){
+  if(egik) return mesaj("Nokta seçmek için 3B'yi kapatın.");
+  let a=(x-kx)/ol, b=(ky-y)/ol, k=false, en=14/ol; const bak=(p,q)=>{ const m=Math.hypot(p-(x-kx)/ol,q-(ky-y)/ol); if(m<en){ en=m; a=p; b=q; k=true } };
+  bak(0,0); if(yol) for(let i=0;i<yol.n;i++) bak(yol.P[i*3],yol.P[i*3+1]);      // yakındaki köşeye yapış
+  git([a,b,k]);
+}
+function kur(git){
   const t=$("tuval");
-  t.onpointerdown=o=>{ parmak.set(o.pointerId,[o.offsetX,o.offsetY]); try{t.setPointerCapture(o.pointerId)}catch(e){} };
+  t.onpointerdown=o=>{ dokunma=parmak.size||o.button?null:[o.pointerId,o.clientX,o.clientY,performance.now()]; parmak.set(o.pointerId,[o.offsetX,o.offsetY]); try{t.setPointerCapture(o.pointerId)}catch(e){} };
   t.onpointermove=o=>{
-    const e=parmak.get(o.pointerId); if(!e) return; const r=t.getBoundingClientRect(), y=[o.clientX-r.left,o.clientY-r.top];
+    const e=parmak.get(o.pointerId); if(!e) return; if(dokunma){ if(Math.hypot(o.clientX-dokunma[1],o.clientY-dokunma[2])<8) return; dokunma=null } const r=t.getBoundingClientRect(), y=[o.clientX-r.left,o.clientY-r.top];
     if(parmak.size===1){ kx+=y[0]-e[0]; ky+=y[1]-e[1]; if(takip&&Math.hypot(y[0]-e[0],y[1]-e[1])>2) takipYap(false) }
     else if(parmak.size===2){
       const b=[...parmak].find(p=>p[0]!==o.pointerId)[1], s=Math.hypot(y[0]-b[0],y[1]-b[1])/Math.max(1,Math.hypot(e[0]-b[0],e[1]-b[1]));
@@ -229,7 +238,8 @@ function kur(){
     }
     parmak.set(o.pointerId,y); oynat();
   };
-  t.onpointerup=t.onpointercancel=t.onlostpointercapture=o=>parmak.delete(o.pointerId);
+  t.onpointerup=o=>{ parmak.delete(o.pointerId); const d=dokunma; dokunma=null; if(d&&d[0]===o.pointerId&&performance.now()-d[3]<600){ const r=t.getBoundingClientRect(); dokun(o.clientX-r.left,o.clientY-r.top,git) } };
+  t.onpointercancel=t.onlostpointercapture=o=>parmak.delete(o.pointerId);
   t.onwheel=o=>{ o.preventDefault(); const r=t.getBoundingClientRect(); buyut(Math.exp(-o.deltaY*.0015),o.clientX-r.left,o.clientY-r.top); oynat() };
   $("yolegik").onclick=()=>{ egik=!egik; $("yolegik").setAttribute("aria-pressed",egik); sigdir() };
   $("yolsigdir").onclick=sigdir;
@@ -243,6 +253,7 @@ function takipYap(b){ takip=b; $("yoltakip").setAttribute("aria-pressed",b); if(
 function buyut(s,x,y){ const e=ol; ol=Math.min(400,Math.max(.005,ol*s)); s=ol/e; kx=x-(x-kx)*s; ky=y-(y-ky)*s }
 return {
   kur, durum, coz,
+  isaret(p){ if(String(p)===String(isaretli)) return; isaretli=p; if(acik&&W) ucCiz() },
   goster(b){ acik=b; if(b){ boyut(); sigdir(); bilgi(); yukle(); kodCiz(true) } },
   dosyaGeldi(d){ dosya=d; bilgi(); yukle() },
   anahtarGeldi(a){ anahtar=a; hata=""; yukle() },

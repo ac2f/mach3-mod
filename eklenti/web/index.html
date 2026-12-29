@@ -40,7 +40,8 @@ main>*{flex:none}main button{min-height:var(--dg)}
 .sim{width:17px;height:17px;flex:none;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}.sim .dolu{fill:currentColor}
 .eksen .is{min-height:calc(var(--dg) - 3px);padding:0 8px;text-align:right;font-size:25px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.5px;background:var(--zemin);white-space:nowrap}
 .eksen .is:disabled{opacity:1;border-color:transparent}
-.eksen .makine{text-align:right;font-size:17px;color:var(--soluk);font-variant-numeric:tabular-nums;white-space:nowrap}
+.eksen .makine{text-align:right;font-size:17px;line-height:1.05;padding:0 6px;min-width:0;color:var(--soluk);font-variant-numeric:tabular-nums;white-space:nowrap;background:none}.eksen .makine small{display:block;font-size:10px;line-height:1.1}
+#konum.mk .is{color:#6fb7e8;border-color:#6fb7e8}
 .eksen .sifirla{width:76px;padding:0}
 .secim{display:flex;gap:6px}
 .secim button{flex:1;padding:0 4px;min-width:0}
@@ -54,9 +55,11 @@ input[type=range]{flex:1;accent-color:var(--vurgu);height:min(34px,var(--dg));ma
 #jog [data-jog]{display:flex;align-items:center;justify-content:center;gap:5px;font-size:22px;padding:0}#jog [data-jog] .sim{width:24px;height:24px;color:var(--vurgu)}#jog [data-jog].dik{flex-direction:column;gap:0;line-height:1.05}#jog .dik .sim{width:21px;height:21px}#spindle span{white-space:pre-line}#jog .basili .sim{color:inherit!important}
 #jog button.basili{background:var(--vurgu);border-color:var(--vurgu);color:var(--koyu)}
 #jog .orta{display:flex;align-items:center;justify-content:center;text-align:center;color:var(--soluk);font-size:14px}
-#jog #merkez{font-size:14px;font-weight:600;line-height:1.2;padding:0 2px;touch-action:manipulation}
+#jog #merkez,#jog #konumagit{font-size:14px;font-weight:600;line-height:1.2;padding:0 2px;touch-action:manipulation}
 #jog #hizli{grid-area:2/2;font-size:15px;border-color:var(--vurgu);color:var(--vurgu);padding:0 2px}#jog #hizli.basili{color:var(--koyu)}
 #kagitsecim{display:grid;grid-template-columns:1fr 1fr;gap:8px}#kagitsecim label{display:flex;align-items:center;gap:12px;min-height:52px;padding:0 14px;border:1px solid var(--cizgi);border-radius:10px;font-weight:600}#kagitsecim input{width:24px;height:24px;accent-color:var(--vurgu)}
+#kagitgit{display:grid;gap:6px}#kagitgit button{min-height:40px}.gitsatir{display:grid;grid-template-columns:64px minmax(0,1fr) 52px;gap:8px;align-items:center}
+.gitsatir label{display:flex;align-items:center;gap:10px;min-height:40px;font-weight:700;font-size:18px}.gitsatir input[type=checkbox]{width:24px;height:24px;margin:0;accent-color:var(--vurgu)}.gitsatir>input{background:var(--zemin);border:1px solid var(--cizgi);border-radius:10px;min-height:42px;padding:0 12px;width:100%;min-width:0;font-size:20px;text-align:right;user-select:text;-webkit-user-select:text}.gitsatir button{padding:0;font-size:20px;font-weight:700}
 #kesim{display:grid;grid-template-columns:1fr 54px 76px 54px;gap:8px;align-items:center}
 #kesim button{padding:0;font-weight:700;font-size:18px}#kesim small{display:block;color:var(--soluk);font-variant-numeric:tabular-nums}#kesim span{line-height:1.2}
 #yolkutu{display:flex;flex-direction:column;gap:var(--ara);flex:1 1 0;min-height:130px}
@@ -110,7 +113,7 @@ input[type=range]{flex:1;accent-color:var(--vurgu);height:min(34px,var(--dg));ma
 /* çok kısa dikey ekran (eski küçük telefon, bölünmüş ekran) */
 @media (max-height:505px) and (orientation:portrait),(max-height:505px) and (max-width:539px){
  :root{--dg:28px;--ara:3px;--altbos:3px;--acil:36px}
- #hal,#ust button{font-size:14px}#jog{grid-template-rows:repeat(3,minmax(28px,1fr))}#jog [data-jog]{font-size:18px;line-height:1}#jog [data-jog] .sim{width:18px;height:18px}#jog #merkez{font-size:12px;line-height:1}
+ #hal,#ust button{font-size:14px}.eksen .makine small{font-size:9px;line-height:1}#kagit form{padding:10px 12px;gap:7px}#kagit h2{font-size:17px}#kagit p{font-size:14px;line-height:1.2}#jog{grid-template-rows:repeat(3,minmax(28px,1fr))}#jog [data-jog]{font-size:18px;line-height:1}#jog [data-jog] .sim{width:18px;height:18px}#jog #merkez,#jog #konumagit{font-size:12px;line-height:1}
  #program button{min-height:32px;font-size:12px}#program .sim{display:none}#yolkutu{min-height:110px}#kesim span{line-height:1}
 }
 /* dar ekran */
@@ -122,7 +125,7 @@ input[type=range]{flex:1;accent-color:var(--vurgu);height:min(34px,var(--dg));ma
 @media (orientation:landscape) and (max-height:520px) and (min-width:540px){
  :root{--dg:clamp(28px,calc(var(--ev)*.108),38px);--acil:clamp(36px,calc(var(--ev)*.14),50px)}
  main{max-width:none;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);grid-template-rows:auto auto minmax(0,1fr);gap:var(--ara) 12px;padding-block:6px calc(6px + var(--taban))}
- #hal{font-size:14px}#gecikme{display:none}#ust{gap:6px}
+ #hal{font-size:14px}#gecikme{display:none}#ust{gap:6px}#kagit form{padding:10px 12px;gap:7px}#kagit h2{font-size:17px}#kagit p{font-size:14px;line-height:1.2}.eksen .makine small{font-size:9px;line-height:1}
  .eksen{padding-block:0}.eksen b{font-size:14px;gap:0}.eksen .sim{width:13px;height:13px}
  #program{align-self:start}#program button{min-height:clamp(36px,calc(var(--ev)*.14),50px);font-size:12px;gap:0}
  #jogkutu,#yolkutu{grid-column:2;grid-row:1/4;min-height:0}
@@ -130,6 +133,11 @@ input[type=range]{flex:1;accent-color:var(--vurgu);height:min(34px,var(--dg));ma
  #kumanda:not([hidden])~#alt{right:auto;width:calc((100% - var(--sol) - var(--sag) - 12px)/2.2 + var(--sol));padding:0 0 calc(6px + var(--taban)) var(--sol);border:0}
 }
 @media (orientation:landscape) and (max-height:520px) and (min-width:640px){.eksen .is{font-size:20px}.eksen .makine{font-size:14px}}
+/* alttan açılan pencere kısa ekranda da sığsın; sığmazsa düğmeleri hep görünür kalsın */
+#kagit .iki{position:sticky;bottom:0;background:var(--yuzey)}
+@media (max-height:520px){#kagit form{gap:5px}#kagitgit{gap:4px}#kagitgit button,.gitsatir label,.gitsatir>input,#kagit .iki button{min-height:32px}.gitsatir>input{font-size:17px}#kagit p{font-size:13px}}
+@media (orientation:landscape) and (max-height:520px) and (min-width:540px){.eksen .makine{padding:0 3px}}
+@media (orientation:landscape) and (max-height:520px) and (min-width:540px) and (max-width:700px){.eksen{gap:5px}.eksen .makine{font-size:12px}}
 @media (prefers-reduced-motion:reduce){#spindle.acik .sim{animation:none}#basla.tut::after,#spindle.tut::after{transition-timing-function:steps(4)}}
 </style>
 </head>
@@ -200,6 +208,9 @@ input[type=range]{flex:1;accent-color:var(--vurgu);height:min(34px,var(--dg));ma
   <h2 id="kagitbaslik"></h2><p id="kagityazi"></p>
   <div id="kagitsayi"><button type="button" id="kagitisaret" aria-label="İşareti değiştir">±</button><input id="kagitdeger" inputmode="decimal" autocomplete="off" aria-labelledby="kagitbaslik"></div>
   <div id="kagitsecim"><label><input type="checkbox" id="git_xy">X ve Y</label><label><input type="checkbox" id="git_z">Z</label></div>
+  <div id="kagitgit">
+    <div class="secim" id="gitkip" role="group" aria-label="Değerin türü"><button type="button" data-k="is">İş</button><button type="button" data-k="makine">Makine</button><button type="button" data-k="fark">± Mesafe</button></div>
+  </div>
   <div class="iki"><button type="button" id="kagitkapat">Vazgeç</button><button class="ana" id="kagittamam"></button></div>
 </form></div>
 <div id="mesaj" role="alert" hidden></div>
@@ -311,7 +322,8 @@ function kur(){
     orta.onpointerup=orta.onpointercancel=orta.onlostpointercapture=()=>hizliYap(false); orta.oncontextmenu=o=>o.preventDefault();
   }
   const merkez=document.createElement("button"); merkez.id="merkez"; merkez.textContent="Merkeze git"; merkez.style.gridArea="2/5"; merkez.onclick=merkezSor;
-  j.replaceChildren(
+  const kg=document.createElement("button"); kg.id="konumagit"; kg.textContent="Konuma git"; kg.style.gridArea="1/1"; kg.onclick=()=>gitSor();
+  j.replaceChildren(kg,
     jogDugme("Y",ty?"-":"+",2,1), jogDugme("Y",ty?"+":"-",2,3),
     jogDugme("X",tx?"+":"-",1,2), jogDugme("X",tx?"-":"+",3,2), orta,
     merkez, jogDugme("Z",tz?"-":"+",5,1), jogDugme("Z",tz?"+":"-",5,3));
@@ -319,10 +331,12 @@ function kur(){
   $("basla").hidden=$("basasar").hidden=!ayar.programDugmeleri; $("program").style.gridTemplateColumns=ayar.programDugmeleri?"":"repeat(3,1fr)";
   ciz();
 }
+let mk=false; try{mk=localStorage.getItem("mk")==="1"}catch(e){}     // büyük yazan: false iş, true makine koordinatı
 EKSEN.forEach(e=>{
   const s=document.createElement("div"); s.className="eksen";
-  s.innerHTML=`<b>${e}${sim(e)}</b><button class="is">–</button><span class="makine"></span><button class="sifirla">Sıfırla</button>`;
-  s.querySelector(".is").onclick=()=>kagit({baslik:e+" iş koordinatı",yazi:"Eksen hareket etmez: bulunduğu yerin iş koordinatı bu değer olur. Makine koordinatı değişmez.",
+  s.innerHTML=`<b>${e}${sim(e)}</b><button class="is">–</button><button class="makine" aria-label="İş ve makine koordinatı arasında geç"><small></small><span></span></button><button class="sifirla">Sıfırla</button>`;
+  s.querySelector(".makine").onclick=()=>{ mk=!mk; try{localStorage.setItem("mk",mk?1:0)}catch(o){} ciz() };
+  s.querySelector(".is").onclick=()=>mk?mesaj("Makine koordinatı elle değiştirilmez. Sağdaki küçük sayıya dokunup İş'e geçin."):kagit({baslik:e+" iş koordinatı",yazi:"Eksen hareket etmez: bulunduğu yerin iş koordinatı bu değer olur. Makine koordinatı değişmez.",
     deger:durum.is[EKSEN.indexOf(e)],tamam:"Uygula",sinir:[-100000,100000],yap:v=>gonderTaze("konum "+e+" "+v.toFixed(4))});
   s.lastChild.setAttribute("aria-label",e+" sıfırla");
   s.lastChild.onclick=()=>{ sor(e+" ekseninin iş sıfırı burası olsun mu?",()=>gonderTaze("sifirla "+e)) };
@@ -332,25 +346,77 @@ EKSEN.forEach(e=>{
 let kagitta=null;
 function kagit(k){
   if(!durum) return; hepsiniBirak(); $("mesaj").hidden=true; kagitta=k; $("kagitbaslik").textContent=k.baslik; $("kagittamam").textContent=k.tamam;
-  $("kagitsayi").hidden=!k.sinir; $("kagitsecim").hidden=!k.secim; $("git_xy").checked=true; $("git_z").checked=false; $("kagitisaret").hidden=k.sinir&&k.sinir[0]>=0; $("kagitsayi").style.gridTemplateColumns=$("kagitisaret").hidden?"1fr":"";
+  $("kagitsayi").hidden=!k.sinir; $("kagitsecim").hidden=!k.secim; $("kagitgit").hidden=!k.git; $("git_xy").checked=true; $("git_z").checked=false; $("kagitisaret").hidden=k.sinir&&k.sinir[0]>=0; $("kagitsayi").style.gridTemplateColumns=$("kagitisaret").hidden?"1fr":"";
   $("kagit").hidden=false; kagitYaz();
   if(k.sinir){ $("kagitdeger").value=String(+k.deger.toFixed(3)).replace(".",","); $("kagitdeger").focus(); $("kagitdeger").select() }
 }
+function sayiOku(s){ s=s.trim().replace(",","."); return /^[-+]?(\d+\.?\d*|\.\d+)$/.test(s)?+s:NaN }
 function kagitYaz(){ if(kagitta) $("kagityazi").textContent=typeof kagitta.yazi==="function"?kagitta.yazi():kagitta.yazi }
-function kagitKapat(){ kagitta=null; $("kagit").hidden=true; $("kagitdeger").blur() }
+function kagitKapat(){ kagitta=null; Yol.isaret(null); $("kagit").hidden=true; $("kagitdeger").blur() }
 $("kagitkapat").onclick=kagitKapat; $("git_xy").onchange=$("git_z").onchange=kagitYaz;
 $("kagit").onpointerdown=o=>{ if(o.target===$("kagit")) kagitKapat() };
 addEventListener("keydown",o=>{ if(o.key==="Escape") kagitKapat() });
 $("kagitisaret").onclick=()=>{ const g=$("kagitdeger"), s=g.value.trim(); g.value=s[0]==="-"?s.slice(1):"-"+s; g.focus() };
 $("kagit").firstElementChild.onsubmit=o=>{
   o.preventDefault(); const k=kagitta; if(!k) return; let v;
+  if(k.git&&!(v=gitKomut())) return;
   if(k.sinir){
-    const s=$("kagitdeger").value.trim().replace(",","."); v=/^[-+]?(\d+\.?\d*|\.\d+)$/.test(s)?+s:NaN;
+    v=sayiOku($("kagitdeger").value);
     if(!(v>=k.sinir[0]&&v<=k.sinir[1])) return mesaj(k.sinir[0]<0?"Geçerli bir sayı yazın. Örnek: 12,5":"%"+k.sinir[0]+" ile %"+k.sinir[1]+" arasında bir sayı yazın.");
   }
   kagitKapat(); k.yap(v);
 };
+// ---- konuma git: iş ya da makine koordinatı, ya da bulunduğu yerden şu kadar ----
+const isaretli=n=>(n<0?"−":"+")+sayi(Math.abs(n)), yazSayi=n=>String(+n.toFixed(3)).replace(".",",");
+let gitKip="is", gitFark=["","",""], gitFarkSec=[false,false,false];
+const gitSatir=EKSEN.map(e=>{
+  const d=document.createElement("div"); d.className="gitsatir";
+  d.innerHTML=`<label><input type="checkbox">${e}</label><input inputmode="decimal" autocomplete="off" aria-label="${e} değeri"><button type="button" aria-label="${e} işaretini değiştir">±</button>`;
+  const [l,g,b]=d.children, s=l.firstChild;
+  g.oninput=()=>{ s.checked=!!g.value.trim(); kagitYaz() }; g.onfocus=()=>g.select(); s.onchange=kagitYaz;
+  g.onkeydown=o=>{ if(o.key==="Enter"){ o.preventDefault(); g.blur() } };      // klavyedeki "Git" tezgâhı oynatmasın
+  b.onclick=()=>{ const v=g.value.trim(); if(!v) return; g.value=v[0]==="-"?v.slice(1):"-"+v.replace(/^\+/,""); s.checked=true; kagitYaz() };
+  $("kagitgit").append(d); return {s,g};
+});
+function gitKipYap(k){
+  const eski=gitKip, fark=i=>durum.makine[i]-durum.is[i];
+  if(eski==="fark"&&k!=="fark"){ gitFark=gitSatir.map(r=>r.g.value); gitFarkSec=gitSatir.map(r=>r.s.checked); gitSatir.forEach((r,i)=>{ r.g.value=yazSayi((k==="is"?durum.is:durum.makine)[i]); r.s.checked=false }) }
+  else if(k==="fark"&&eski!==k) gitSatir.forEach((r,i)=>{ r.g.value=gitFark[i]; r.s.checked=gitFarkSec[i] });
+  else if(k!==eski) gitSatir.forEach((r,i)=>{ const v=sayiOku(r.g.value); if(!isNaN(v)) r.g.value=yazSayi(k==="makine"?v+fark(i):v-fark(i)) });     // aynı yer, öbür koordinatla
+  gitKip=k; gitDugme(); kagitYaz();
+}
+function gitDugme(){ $("gitkip").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.k===gitKip)) }
+$("gitkip").onclick=o=>{ if(o.target.dataset.k&&durum) gitKipYap(o.target.dataset.k) };
+function gitHedef(){                         // iş koordinatında; seçilmeyen null, yanlış yazılan NaN
+  return gitSatir.map((r,i)=>{ if(!r.s.checked) return null; const v=sayiOku(r.g.value); return gitKip==="is"?v:gitKip==="fark"?durum.is[i]+v:v-durum.makine[i]+durum.is[i] });
+}
+function gitKomut(){
+  const h=gitHedef(); if(h.every(v=>v===null)) return mesaj("Gidilecek eksen seçilmedi.");
+  if(h.some(v=>v!==null&&!(Math.abs(v)<=100000))) return mesaj("Geçerli bir sayı yazın. Örnek: 12,5");
+  return "git "+gitKip+gitSatir.map((r,i)=>h[i]===null?"":" "+EKSEN[i]+sayiOku(r.g.value).toFixed(4)).join("");
+}
+function gitYazi(){
+  const h=gitHedef(), z=durum.is[2], xy=h[0]!==null||h[1]!==null; Yol.isaret(xy&&!isNaN(h[0])&&!isNaN(h[1])?[h[0]===null?durum.is[0]:h[0],h[1]===null?durum.is[1]:h[1]]:null);
+  if(h.every(v=>v===null)) return gitKip==="fark"?"Kaç mm oynayacağını yazın. Eksi yön için ±.":"Gidilecek eksene değer yazın ya da işaretleyin.";
+  if(h.some(v=>v!==null&&isNaN(v))) return "Sayı eksik ya da yanlış.";
+  const once=h[2]!==null&&h[2]>z, yol=once?h[2]:z;
+  return h.map((v,i)=>v===null?"":EKSEN[i]+" "+isaretli(v-durum.is[i])+" mm").filter(Boolean).join(", ")+" oynayacak"+(gitKip==="is"?"":" (iş: "+h.map((v,i)=>v===null?"":EKSEN[i]+" "+sayi(v)).filter(Boolean).join(", ")+")")+". "
+    +(xy&&h[2]!==null?(once?"Önce Z kalkar, sonra X Y gider. ":"Z en son, yavaşça iner. "):"")+(xy&&!(yol>0)?"DİKKAT: uç Z0'ın altında, X Y malzemenin içinden yavaşça gider! ":"")+(h[2]!==null&&h[2]<=0?"DİKKAT: uç Z0'a ya da altına iner! ":"")+"Yol boş mu?";
+}
+function gitUygun(){
+  const n=!durum||!bagli?"Bağlantı yok.":durum.reset?"Önce Reset'ten çıkın.":durum.durak||durum.bekliyor?"Program duraklatılmış. Önce Devam et'e ya da Durdur'a basın.":durum.mesgul||durum.donuyor?"Program çalışırken konuma gidilmez.":durum.merkez||durum.jog.some(Boolean)?"Eksenlerin durmasını bekleyin.":"";
+  if(n) mesaj(n); return !n;
+}
+function gitSor(nokta){
+  if(!gitUygun()) return;
+  if(nokta) gitKip="is";
+  gitSatir.forEach((r,i)=>{ const f=gitKip==="fark", n=nokta&&i<2; r.g.value=f?gitFark[i]:yazSayi(n?nokta[i]:(gitKip==="is"?durum.is:durum.makine)[i]); r.s.checked=n?true:f&&gitFarkSec[i] });
+  gitDugme();
+  kagit({baslik:nokta?"Buraya git"+(nokta[2]?" (yolun köşesi)":""):"Konuma git",tamam:"Git",git:true,yazi:gitYazi,
+    yap:k=>{ if(gitKip==="fark"){ gitFark=gitSatir.map(r=>r.g.value); gitFarkSec=gitSatir.map(r=>r.s.checked) } gonderTaze(k) }});
+}
 function merkezSor(){
+  if(!gitUygun()) return;
   kagit({baslik:"Merkeze git",tamam:"Git",secim:true,yap:()=>{ const xy=$("git_xy").checked, z=$("git_z").checked;
       if(!xy&&!z) return mesaj("Gidilecek eksen seçilmedi."); gonderTaze("merkez "+(xy?"xy":"")+(z?"z":"")) },
     yazi:()=>{ const xy=$("git_xy").checked, z=$("git_z").checked, u=i=>sayi(Math.abs(durum.is[i]))+" mm";
@@ -360,7 +426,7 @@ function merkezSor(){
 // ---- jog / takım yolu görünümü ----
 let yolda=false;
 $("gorunum").onclick=()=>{ hepsiniBirak(); yolda=!yolda; $("jogkutu").hidden=yolda; $("yolkutu").hidden=!yolda; $("gorunum").textContent=yolda?"Jog":"Program"; Yol.goster(yolda) };
-Yol.kur();
+Yol.kur(gitSor);
 
 // ---- kesim hızı (programdaki F'nin yüzdesi) ----
 let kesim=100, kesimElde=0;
@@ -377,27 +443,30 @@ function ciz(){
   if(bagli&&!taze) yazi="Mach3 yanıt vermiyor";
   else if(taze){
     if(durum.reset) yazi="Reset durumunda";
-    else if(durum.merkez){ sinif="is"; yazi="Merkeze gidiyor" }
-    else if(durum.bekliyor){ sinif="is"; yazi="Duraklatıldı, satır "+durum.satir }
+    else if(durum.merkez){ sinif="is"; yazi="Konuma gidiyor" }
+    else if(durum.donuyor){ sinif="is"; yazi="Yerine dönüyor, sonra devam" }
+    else if(durum.bekliyor||durum.durak){ sinif="is"; yazi="Duraklatıldı, satır "+durum.satir }
     else if(durum.mesgul){ sinif="is"; yazi="Çalışıyor, satır "+durum.satir }
     else { sinif="iyi"; yazi="Hazır" }
   }
   h.className=sinif; if(h.lastChild.textContent!==yazi) h.lastChild.textContent=yazi;
   if(!taze) $("gecikme").textContent="";
   if(durum) document.querySelectorAll(".eksen").forEach((s,i)=>{
-    s.querySelector(".is").textContent=sayi(durum.is[i]); s.querySelector(".makine").textContent=sayi(durum.makine[i]);
+    s.querySelector(".is").textContent=sayi((mk?durum.makine:durum.is)[i]); const k=s.querySelector(".makine"), ad=mk?"⇄ İş":"⇄ Makine";
+    k.lastChild.textContent=sayi((mk?durum.is:durum.makine)[i]); if(k.firstChild.textContent!==ad) k.firstChild.textContent=ad;
     s.style.opacity=taze?1:.45;
   });
-  const serbest=taze&&!durum.reset&&!durum.mesgul&&!durum.merkez, oynuyor=taze&&durum.jog.some(Boolean);
+  $("konum").classList.toggle("mk",mk); const bas=$("basliklar").children; bas[0].textContent=mk?"Makine koordinatı":"İş koordinatı"; bas[1].textContent=mk?"İş":"Makine";
+  const serbest=taze&&!durum.reset&&!durum.mesgul&&!durum.merkez&&!durum.donuyor, oynuyor=taze&&durum.jog.some(Boolean);
   document.querySelectorAll("#jog [data-jog]").forEach(b=>b.disabled=!serbest&&!b.classList.contains("basili"));
-  if($("merkez")) $("merkez").disabled=!serbest||oynuyor;
+  for(const m of ["merkez","konumagit"]) if($(m)) $(m).disabled=!serbest||oynuyor;
   $("kesimeksi").disabled=$("kesimarti").disabled=$("kesimyuzde").disabled=!taze;
   if(durum){ if(performance.now()-kesimElde>1000) kesim=durum.kesim; $("kesimyuzde").textContent="%"+kesim; $("gercek").textContent=(taze&&durum.mesgul?durum.gercek:"F "+durum.f)+" mm/dk" }
   kagitYaz();
-  document.querySelectorAll("#konum button").forEach(b=>b.disabled=!serbest||oynuyor);
-  $("basla").disabled=!taze||durum.reset||oynuyor||(durum.mesgul&&!durum.bekliyor);
+  document.querySelectorAll("#konum .is,#konum .sifirla").forEach(b=>b.disabled=!serbest||oynuyor);
+  $("basla").disabled=!taze||durum.reset||oynuyor||durum.donuyor||durum.merkez||(durum.mesgul&&!durum.bekliyor);
   $("basasar").disabled=!serbest||oynuyor;
-  const by=durum&&durum.bekliyor?"Devam et":"Başlat"; if($("basla").lastChild.textContent!==by) $("basla").lastChild.textContent=by;
+  const by=durum&&(durum.bekliyor||durum.durak)?"Devam et":"Başlat"; if($("basla").lastChild.textContent!==by) $("basla").lastChild.textContent=by;
   if(durum){ const sp=$("spindle"), y=durum.spindle?"Spindle\nkapat":"Spindle\naç"; if(sp.lastChild.textContent!==y) sp.lastChild.textContent=y; sp.classList.toggle("acik",durum.spindle);
     sp.title="Ayarlı devir: S"+durum.s; sp.disabled=!taze||(durum.mesgul)||(!durum.spindle&&(durum.reset||oynuyor)) }
   $("duraklat").disabled=$("durdur").disabled=!taze;
@@ -415,7 +484,13 @@ function basiliTut(d,uygun,yap){
   d.onpointerdown=()=>{ if(!uygun()) return; clearTimeout(tut); d.classList.add("tut"); tut=setTimeout(()=>{ d.classList.remove("tut"); tut=0; titre(); yap() },800) };
   d.onpointerup=d.onpointerleave=d.onpointercancel=birak; d.oncontextmenu=o=>o.preventDefault();
 }
-basiliTut($("basla"),()=>true,()=>gonderTaze("program basla"));
+// Duraklatılan yerden uzaklaşılmışsa eklenti önce oraya döner: neyin oynayacağını söyle.
+basiliTut($("basla"),()=>true,()=>{
+  const f=()=>durum&&durum.durak?durum.durak.map((v,i)=>v-durum.makine[i]):[0,0,0];
+  if(!f().some(x=>Math.abs(x)>.05)) return gonderTaze("program basla");
+  kagit({baslik:"Programa devam et",tamam:"Dön ve devam et",yap:()=>gonderTaze("program basla"),
+    yazi:()=>{ const l=f(); return "Takım duraklatılan yerden uzakta. Önce geri dönecek ("+EKSEN.filter((e,i)=>Math.abs(l[i])>.05).map(e=>e+" "+isaretli(l[EKSEN.indexOf(e)])).join(", ")+" mm; "+(l[2]>0?"önce Z kalkar":"Z en son iner")+"), sonra program satır "+durum.satir+"'den sürecek. Yol boş mu, spindle dönüyor mu?" }});
+});
 // Kapatmak tek dokunuş. Açarken biten uzun basışın "click"i hemen geri kapatmasın.
 let spindleAcildi=0;
 basiliTut($("spindle"),()=>!!durum&&!durum.spindle,()=>{ spindleAcildi=performance.now(); gonderTaze("spindle ac") });

@@ -77,7 +77,7 @@ def t_girissiz():
     WS().giris()
 def t_bozuk():
     w = WS().giris(); n0 = len(olaylar())
-    for m in ("bas", "bas x X +", "bas 1 Q +", "adim X + NaN", "adim X + 1e9", "adim X + 0,1", "hiz -5", "ayar {", "ayar null", "a" * 3000, "sifirla", "program x", "konum X", "konum X abc", "konum X 1,5", "konum Q 1", "konum X 1e9", "kesim 0", "kesim 999", "spindle", "spindle x", "merkezz", "merkez", "merkez q", "hizli"):
+    for m in ("bas", "bas x X +", "bas 1 Q +", "adim X + NaN", "adim X + 1e9", "adim X + 0,1", "hiz -5", "ayar {", "ayar null", "a" * 3000, "sifirla", "program x", "konum X", "konum X abc", "konum X 1,5", "konum Q 1", "konum X 1e9", "kesim 0", "kesim 999", "spindle", "spindle x", "merkezz", "merkez", "merkez q", "hizli", "git", "git is", "git is X", "git is X1 X2", "git is Q1", "git is X1,5", "git is XNaN", "git is X1e9", "git yan X1", "git is 5"):
         w.yaz(m); assert w.oku("mesaj"), m
         w.taze(m); assert w.oku("mesaj"), m
     assert len(olaylar()) == n0, olaylar()[n0:]
@@ -86,7 +86,7 @@ def t_adim():
 def t_bayat():
     """Wi-Fi takılıp açılınca biriken komutlar tezgâhı oynatmamalı; durdurma her zaman geçmeli."""
     w = WS().giris(); durdu(w); an = w.oku("durum")["an"]; time.sleep(1.8); n0 = len(olaylar())
-    for m in ("bas 1 X +", "adim X + 10", "sifirla X", "konum X 5", "merkez xy", "merkez xyz", "spindle ac", "kesim 50", "program basla", "resetcik"):
+    for m in ("bas 1 X +", "adim X + 10", "sifirla X", "konum X 5", "merkez xy", "merkez xyz", "git is X5", "git fark X5", "spindle ac", "kesim 50", "program basla", "resetcik"):
         w.yaz(f"{m} @{an}"); assert "geç" in w.oku("mesaj")["m"], m
     time.sleep(.2); assert len(olaylar()) == n0, olaylar()[n0:]
     w.taze("bas 2 X +"); time.sleep(.1); w.yaz("dur"); assert not any(durdu(w)["jog"])
@@ -99,6 +99,18 @@ def t_merkez():
     w.taze("konum Z 5"); time.sleep(.2); w.taze("konum X 20"); time.sleep(.2); w.taze("konum Y -6"); time.sleep(.2); w.taze("merkez xyz")
     bekle(lambda: w.oku("durum")["merkez"], ne="gitmiyor"); bekle(lambda: not w.oku("durum")["merkez"], 6, "varmadı")
     w.b = b""; assert w.oku("durum")["is"] == [0, 0, 0]
+def t_git():
+    w = WS().giris(); w.taze("konum Z 5"); time.sleep(.2); w.taze("konum X 20"); time.sleep(.2); d = durdu(w); fark = d["makine"][0] - d["is"][0]
+    def git(m, i, v):
+        w.taze(m); bekle(lambda: w.oku("durum")["merkez"], ne="gitmiyor " + m); bekle(lambda: not w.oku("durum")["merkez"], 6, "varmadı " + m); w.b = b""; y = w.oku("durum"); assert abs(y["is"][i] - v) < 1e-3, (m, y)
+    git("git is X12.5", 0, 12.5); git("git fark X-5", 0, 7.5); git(f"git makine X{fark + 9:.4f}", 0, 9); git("git fark Z3", 2, 8)
+def t_duraklat():
+    """Duraklat, Z'yi kaldır, devam et: takım yerine döner, PC'de pencere açılmaz, program sürer."""
+    w = WS().giris(); w.taze("program basla"); bekle(lambda: w.oku("durum")["satir"] > 20, ne="ilerlemedi"); w.yaz("program duraklat")
+    bekle(lambda: w.oku("durum")["durak"], ne="durak yok"); d = durdu(w); assert not d["mesgul"]; w.taze("git fark X5"); assert "duraklat" in w.oku("mesaj")["m"].lower()
+    w.taze("adim Z + 5"); time.sleep(.6); n0 = len(olaylar()); w.taze("program basla"); bekle(lambda: w.oku("durum")["donuyor"], ne="dönmüyor")
+    bekle(lambda: w.oku("durum")["mesgul"], 6, "sürmedi"); w.b = b""; y = w.oku("durum"); assert abs(y["makine"][2] - d["makine"][2]) < .06 and y["durak"] is None and y["satir"] >= d["satir"], y
+    assert "PENCERE" not in [o[1] for o in olaylar()[n0:]]; w.yaz("program durdur"); bekle(lambda: not w.oku("durum")["mesgul"])
 def t_kesim():
     w = WS().giris(); w.taze("kesim 130"); time.sleep(.2); w.b = b""; assert w.oku("durum")["kesim"] == 130; w.taze("kesim 100")
 def t_hizli():
