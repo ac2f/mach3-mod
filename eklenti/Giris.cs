@@ -244,7 +244,7 @@ namespace Mach3Uzaktan
         const int AzamiKomutYasiMs = 1500;
         static string Bayat(string[] p)
         {
-            bool gerekli = p[0] == "bas" || p[0] == "adim" || p[0] == "sifirla" || p[0] == "konum" || p[0] == "merkez" || p[0] == "kesim" || p[0] == "resetcik"
+            bool gerekli = p[0] == "bas" || p[0] == "adim" || p[0] == "sifirla" || p[0] == "konum" || p[0] == "merkez" || p[0] == "git" || p[0] == "kesim" || p[0] == "resetcik"
                 || (p[0] == "spindle" && p.Length > 1 && p[1] == "ac")
                 || (p[0] == "program" && p.Length > 1 && (p[1] == "basla" || p[1] == "basasar"));
             if (!gerekli) return null;
@@ -280,6 +280,9 @@ namespace Mach3Uzaktan
                         if (p[1] != "xy" && p[1] != "z" && p[1] != "xyz") { hata = "Bilinmeyen komut."; break; }
                         Gunluk.Yaz("Merkeze gönder " + p[1] + ": " + i.Ip);
                         hata = _jog.MerkezeGit(i.No, p[1] != "z", p[1] != "xy"); break;
+                    case "git":
+                        Gunluk.Yaz("Konuma git" + m.Substring(3, m.LastIndexOf('@') - 3) + ": " + i.Ip);
+                        hata = KonumaGit(i, p); break;
                     case "hizli":
                         if (p[1] == "1") _jog.HizliBas(i.No); else if (p[1] == "0") _jog.HizliBirak(i.No); else hata = "Bilinmeyen komut.";
                         break;
@@ -304,6 +307,21 @@ namespace Mach3Uzaktan
             if (hata != null) i.Gonder(Mesaj(hata));
         }
 
+        /// <summary>git is|makine|fark X12.5 Y-3 @an. Yazılmayan eksen oynamaz.</summary>
+        static string KonumaGit(Istemci i, string[] p)
+        {
+            if (p[1] != "is" && p[1] != "makine" && p[1] != "fark") return "Bilinmeyen komut.";
+            double?[] h = new double?[Jog.Eksen];
+            for (int k = 2; k < p.Length - 1; k++)
+            {
+                int e = p[k].Length > 1 ? EksenNo(p[k].Substring(0, 1)) : -1;
+                if (e < 0 || h[e].HasValue) return "Komut anlaşılamadı.";
+                double d = Ondalik(p[k].Substring(1)), su = M.Dro(Kod.DroIs + e);
+                h[e] = p[1] == "is" ? d : p[1] == "fark" ? su + d : d - M.Dro(Kod.DroMakine + e) + su;
+            }
+            return _jog.Git(i.No, h);
+        }
+
         static string Spindle(string ne, Istemci i)
         {
             if (ne != "ac" && ne != "kapat") return "Bilinmeyen komut.";
@@ -318,7 +336,7 @@ namespace Mach3Uzaktan
             if (ne == "durdur") { _jog.ProgramDurdur(); return null; }
             if (ne == "duraklat") { _jog.ProgramDuraklat(); return null; }
             if (!_ayar.programDugmeleri) return "Program düğmeleri ayarlardan kapatılmış.";
-            if (ne == "basla") { Gunluk.Yaz("Program başlat: " + i.Ip); return _jog.ProgramBasla(); }
+            if (ne == "basla") { Gunluk.Yaz("Program başlat: " + i.Ip); return _jog.ProgramBasla(i.No); }
             if (ne == "basasar") return _jog.BasaSar();
             return "Bilinmeyen komut.";
         }
@@ -371,7 +389,8 @@ namespace Mach3Uzaktan
             if (degisti) _sunucu.HerkeseGonder(Mesaj("Dosya diskte değişti. Mach3'te yeniden yüklediğinizden emin olun."));
         }
 
-        static string Mm(int kod) { return M.Dro(kod).ToString("0.000", CultureInfo.InvariantCulture); }
+        static string Sabit(double d) { return d.ToString("0.000", CultureInfo.InvariantCulture); }
+        static string Mm(int kod) { return Sabit(M.Dro(kod)); }
         static string Tam(int kod) { return M.Dro(kod).ToString("0", CultureInfo.InvariantCulture); }
         static string Bool(bool b) { return b ? "true" : "false"; }
 
@@ -389,6 +408,9 @@ namespace Mach3Uzaktan
             s.Append(",\"mesgul\":").Append(Bool(_jog.ProgramCalisiyor));
             s.Append(",\"bekliyor\":").Append(Bool(M.Led(Kod.LedBekliyor)));
             s.Append(",\"merkez\":").Append(Bool(_jog.MerkezeGidiyor));
+            double[] dk = _jog.Durak;            // duraklatılan yer, makine koordinatı
+            s.Append(",\"durak\":").Append(dk == null ? "null" : "[" + Sabit(dk[0]) + "," + Sabit(dk[1]) + "," + Sabit(dk[2]) + "]");
+            s.Append(",\"donuyor\":").Append(Bool(_jog.DurakDonuyor));
             s.Append(",\"spindle\":").Append(Bool(_jog.SpindleDonuyor)).Append(",\"s\":").Append(Tam(Kod.DroS));
             s.Append(",\"kesim\":").Append(Tam(Kod.DroKesim)).Append(",\"f\":").Append(Tam(Kod.DroF));
             s.Append(",\"gercek\":").Append(Tam(Kod.DroGercekHiz));

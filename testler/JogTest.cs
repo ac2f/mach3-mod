@@ -95,7 +95,7 @@ static class JogTest
         {
             foreach (bool kop in new bool[] { true, false })
             {
-                Kur(); merkezKur(); J.MerkezeGit(1, true, false); Gec(500); Dogru(J.Bas(2, 1, 0, 1) != null && J.ProgramBasla() != null, "izin");
+                Kur(); merkezKur(); J.MerkezeGit(1, true, false); Gec(500); Dogru(J.Bas(2, 1, 0, 1) != null && J.ProgramBasla(1) != null, "izin");
                 J.IstemciKoptu(2); Gec(100); Dogru(J.MerkezeGidiyor, "baskasi durdurdu");
                 if (kop) J.IstemciKoptu(1); else J.HepsiniDurdur();
                 Gec(100); double x = M.Konum[0]; Gec(2500); Dogru(x > 20 && M.Konum[0] == x && !M.Reset && !J.MerkezeGidiyor, "durmadi");
@@ -159,13 +159,76 @@ static class JogTest
             J.Spindle(true); M.Durum = 1; Dogru(J.Spindle(false) != null && M.Donuyor, "programda kapandi"); J.AcilDurdur(); Dogru(!M.Donuyor, "acil");
         });
         Test("spindle uymazsa uyarir", delegate { M.Donuyor = true; M.SpindleSagir = true; J.Spindle(false); Gec(4900); Dogru(Uyari.Count == 0, "erken"); Gec(300); Dogru(Uyari.Count == 1, "uyari yok"); });
-        Test("basa sarma: durunca satiri sifirlar, calisirken ve duraklatilmisken reddeder", delegate
+        Test("basa sarma: durunca satiri sifirlar, calisirken ve bekletilirken reddeder", delegate
         {
             M.Dugme(1000); Gec(1000); double s = M.Satir; Dogru(s > 5, "ilerlemedi"); Dogru(J.BasaSar() != null && M.Satir >= s, "calisirken sardi");
-            J.ProgramDuraklat(); Gec(100); s = M.Satir; Dogru(J.BasaSar() != null && M.Satir == s, "duraklatilmisken sardi");
-            J.ProgramDurdur(); Gec(100); Dogru(M.Satir == s, "durdurmak sifirladi"); Dogru(J.BasaSar() == null && M.Satir == 0 && Durgun(), "sarmadi");
+            M.Bekliyor = true; s = M.Satir; Dogru(J.BasaSar() != null && M.Satir == s, "bekletilirken sardi"); M.Bekliyor = false;
+            J.ProgramDurdur(); Gec(100); s = M.Satir; Dogru(M.Satir == s, "durdurmak sifirladi"); Dogru(J.BasaSar() == null && M.Satir == 0 && Durgun(), "sarmadi");
         });
-        Test("jog varken program baslamaz, sifirlanmaz", delegate { J.Bas(1, 1, 0, 1); Dogru(J.ProgramBasla() != null && J.Sifirla(0) != null, "izin"); });
+        Action duraklat = delegate { M.Konum[2] = 5; M.Donuyor = true; Dogru(J.ProgramBasla(1) == null, "baslamadi"); Gec(1000); M.Konum[2] = -2; J.ProgramDuraklat(); Gec(1000); };
+        Func<bool> suruyor = delegate { return M.Durum == 1 && M.Pencere == 0 && Uyari.Count == 0 && J.Durak == null && !M.Durakta; };
+        Test("duraklat, dokunmadan devam et", delegate
+        {
+            duraklat(); double s = M.Satir; Dogru(J.Durak != null && s > 30 && !J.ProgramCalisiyor, "duraklamadi");
+            Dogru(J.ProgramBasla(1) == null, "red"); Gec(400); Dogru(suruyor() && M.Satir > s, "devam etmedi"); Gec(4000); Dogru(Uyari.Count == 0, "uyari");
+        });
+        Test("duraklatirken acele devam: soylenir, sonra calisir", delegate
+        { M.Donuyor = true; J.ProgramBasla(1); Gec(1000); J.ProgramDuraklat(); Gec(100); Dogru(J.ProgramBasla(1) != null && J.Bas(1, 1, 0, 1) != null, "erken izin"); Gec(1000); Dogru(J.ProgramBasla(1) == null, "red"); Gec(400); Dogru(suruyor(), "devam etmedi"); });
+        Test("duraklat, jog ile uzaklas, devam: once yerine doner (Z en son), pencere acilmaz", delegate
+        {
+            duraklat(); double[] d = (double[])J.Durak.Clone(); double s = M.Satir;
+            J.Bas(1, 1, 2, 1); Gec(1000, 1); J.Birak(1, 1); Gec(800); J.Bas(1, 2, 0, 1); Gec(400, 2); J.Birak(1, 2); Gec(800); J.Adim(1, -1, 10); Gec(1500);
+            Dogru(M.Konum[0] - d[0] > 20 && M.Konum[2] > 5, "senaryo"); double ust = M.Konum[2];
+            Dogru(J.ProgramBasla(1) == null, "red"); Gec(100); Dogru(J.DurakDonuyor && J.Bas(2, 9, 0, 1) != null, "arada jog");
+            for (int i = 0; i < 2000 && M.Durum != 1; i++) { Gec(25); if (M.Konum[2] < ust - 0.1) Dogru(Math.Abs(M.Konum[0] - d[0]) < 0.06 && Math.Abs(M.Konum[1] - d[1]) < 0.3, "Z erken"); }
+            Dogru(suruyor() && Math.Abs(M.Konum[2] - d[2]) < 0.06 && M.Satir >= s, "devam etmedi"); Dogru(M.AdimBoyu == 1 && M.Kip == 0, "ayar");
+        });
+        Test("devam: Z malzemedeyken yana donmez, spindle kapaliysa baslamaz", delegate
+        {
+            duraklat(); J.Adim(0, 1, 3); Gec(1000); Dogru(J.ProgramBasla(1) != null, "Z"); J.Adim(0, -1, 3); Gec(1000);
+            M.Donuyor = false; Dogru(J.ProgramBasla(1) != null && M.Durum == 0, "spindle"); M.Donuyor = true; Dogru(J.ProgramBasla(1) == null, "red"); Gec(500); Dogru(suruyor(), "devam etmedi");
+        });
+        Test("donuste kopma, duraklat ve spindle durmasi programi baslatmaz; sonra devam edilebilir", delegate
+        {
+            for (int k = 0; k < 4; k++)
+            {
+                Kur(); duraklat(); J.Adim(2, 1, 60); Gec(3000); J.ProgramBasla(1); Gec(400); Dogru(J.DurakDonuyor, "donmuyor");
+                if (k == 0) J.IstemciKoptu(1); else if (k == 1) J.ProgramDuraklat(); else if (k == 2) J.HepsiniDurdur(); else M.Donuyor = false;
+                double z = M.Konum[2]; Gec(5000); Dogru(M.Durum == 0 && !J.DurakDonuyor && J.Durak != null && z - M.Konum[2] < 10.1, "basladi " + k);
+                M.Donuyor = true; Uyari.Clear(); Dogru(J.ProgramBasla(1) == null, "ikinci red"); Gec(15000); Dogru(suruyor(), "ikinci devam " + k);
+            }
+        });
+        Test("duraklatilmisken konuma gidilmez; durdur, basa sar, acil ve PC'den devam kaydi siler", delegate
+        {
+            for (int k = 0; k < 4; k++)
+            {
+                Kur(); duraklat(); Dogru(J.MerkezeGit(1, false, true) != null && !J.MerkezeGidiyor, "gitti");
+                if (k == 0) J.ProgramDurdur(); else if (k == 1) Dogru(J.BasaSar() == null, "sarmadi"); else if (k == 2) J.AcilDurdur(); else M.Dugme(1000);
+                Gec(50); Dogru(J.Durak == null, "kayit kaldi " + k);
+            }
+        });
+        Test("PC'den duraklatilip oynatilmissa: baslamadigi soylenir", delegate
+        { J.ProgramBasla(1); Gec(1000); M.Dugme(1001); Gec(1000); M.Konum[0] += 5; J.ProgramBasla(1); Gec(2400); Dogru(Uyari.Count == 0, "erken"); Gec(300); Dogru(Uyari.Count == 1 && M.Pencere == 1, "uyari yok"); });
+        double? yok = null;
+        Action<int> git = delegate(int azami) { double z = M.Konum[2]; for (int i = 0; i < azami && J.MerkezeGidiyor; i++) { double x = M.Konum[0], y = M.Konum[1]; z = M.Konum[2]; Gec(25); Dogru((M.Konum[0] == x && M.Konum[1] == y) || M.Konum[2] == z, "XY ile Z birlikte oynadi"); } };
+        Test("konuma git: tek eksen ve birlesik, alcalirken Z en son", delegate
+        {
+            merkezKur(); Dogru(J.Git(1, new double?[] { 12.5, yok, yok }) == null, "red"); git(400); Dogru(M.Dro(800) == 12.5 && M.Konum[1] == 30 && M.Konum[2] == 5 && M.F == 2400, "yalniz X");
+            Dogru(J.Git(1, new double?[] { -3, 8, 1 }) == null, "red"); for (int i = 0; i < 400 && J.MerkezeGidiyor; i++) { Gec(25); if (M.Konum[2] != 5) Dogru(M.Dro(800) == -3 && M.Dro(801) == 8, "Z erken indi"); }
+            Dogru(M.Dro(800) == -3 && M.Dro(801) == 8 && M.Dro(802) == 1 && Uyari.Count == 0, "varmadi");
+        });
+        Test("konuma git: yukselirken once Z; malzeme icinde yana yavas", delegate
+        {
+            merkezKur(); M.Konum[2] = -2; J.Git(1, new double?[] { 0, yok, 10 }); for (int i = 0; i < 400 && J.MerkezeGidiyor; i++) { Gec(25); if (M.Konum[0] != 60) Dogru(M.Konum[2] == 10, "X erken"); } Dogru(M.Dro(800) == 0 && M.Konum[2] == 10, "varmadi");
+            List<string> o = new List<string>(); M.Olay = o.Add; M.Konum[2] = -2; J.Git(1, new double?[] { 5, yok, yok }); git(400); Dogru(o[0] == "MDI G90G1X5F600" && M.Dro(800) == 5 && M.F == 2400, "yavas degil: " + o[0]);
+        });
+        Test("konuma git: sacma deger, bos secim, reset, program, jog red; dur deyince durur", delegate
+        {
+            merkezKur(); foreach (double d in new double[] { double.NaN, double.PositiveInfinity, 1e6 }) Dogru(J.Git(1, new double?[] { d, yok, yok }) != null, "" + d);
+            double?[] h = { 0, yok, yok }; Dogru(J.Git(1, new double?[3]) != null, "bos"); M.Reset = true; Dogru(J.Git(1, h) != null, "reset"); M.Reset = false; M.Durum = 1; Dogru(J.Git(1, h) != null, "program"); M.Durum = 0;
+            J.Bas(1, 1, 1, 1); Dogru(J.Git(1, h) != null, "jog"); J.Birak(1, 1); Gec(800); Dogru(J.Git(1, h) == null, "red"); Gec(500); J.IstemciKoptu(1); Gec(3000); Dogru(M.Konum[0] > 20 && !J.MerkezeGidiyor && !M.Reset, "durmadi");
+        });
+        Test("jog varken program baslamaz, sifirlanmaz", delegate { J.Bas(1, 1, 0, 1); Dogru(J.ProgramBasla(1) != null && J.Sifirla(0) != null, "izin"); });
         Test("yalniz yerel ag", delegate
         { foreach (string s in "127.0.0.1 10.1.2.3 192.168.1.5 172.16.0.1 172.31.9.9".Split(' ')) Dogru(Sunucu.YerelAg(IPAddress.Parse(s)), s); foreach (string s in "8.8.8.8 172.32.0.1 192.169.1.1".Split(' ')) Dogru(!Sunucu.YerelAg(IPAddress.Parse(s)), s); });
         Test("bozuk ayarlar duzeltilir", delegate

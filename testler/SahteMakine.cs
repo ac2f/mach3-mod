@@ -2,6 +2,7 @@
 // JogOn (50DBC0) / JogOff (50E020) rutinlerinden okundu, tahmin değildir.
 using System;
 using System.Collections.Generic;
+using System.Text.RegularExpressions;
 using Mach3Uzaktan;
 
 public sealed class SahteMakine : IMach
@@ -29,11 +30,28 @@ public sealed class SahteMakine : IMach
     {
         Olay("MDI " + s);
         if (s == "G91") Artimli = true;
-        else if (s == "G90G0X0Y0") { Artimli = false; MdiKalk(delegate { for (int i = 0; i < 2; i++) _adimHedef[i] = Ofset[i]; Durum = 1; }); }
-        else if (s == "G90G1Z0F600") { Artimli = false; F = 600; MdiKalk(delegate { _adimHedef[2] = Ofset[2]; Durum = 1; }); }
+        else if (Regex.IsMatch(s, @"^G90(G0(X-?[\d.]+)?(Y-?[\d.]+)?|G1((X-?[\d.]+)?(Y-?[\d.]+)?|Z-?[\d.]+)F600)$") && Regex.IsMatch(s, "[XYZ]"))      // X Y ile Z asla aynı satırda olmamalı
+        {
+            double?[] h = new double?[3]; Artimli = false; if (s.EndsWith("F600")) F = 600;
+            foreach (Match m in Regex.Matches(s, @"([XYZ])(-?[\d.]+)")) { int e = "XYZ".IndexOf(m.Groups[1].Value); h[e] = Ofset[e] + double.Parse(m.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture); }
+            MdiKalk(delegate { for (int i = 0; i < 3; i++) if (h[i].HasValue) _adimHedef[i] = h[i]; Durum = 1; });
+        }
         else if (s[0] == 'F') F = double.Parse(s.Substring(1), System.Globalization.CultureInfo.InvariantCulture);
         else throw new Exception("beklenmeyen MDI: " + s);
     }
+
+    // Duraklatma (Mach3.exe 5138B0 / 511B20): üç lamba da söner; eksen oynatılmışsa Başlat devam
+    // etmez, PC ekranında pencere açılır; eksen hareket ederken gelen Başlat yok sayılır.
+    public bool Durakta; public int Pencere; public double[] DurakYeri; double _yavasla;
+    void BaslaBasildi()
+    {
+        if (Reset || Durum != 0 || _yavasla > 0 || Hiz[0] != 0 || Hiz[1] != 0 || Hiz[2] != 0) { Olay("BASLA YOK SAYILDI"); return; }
+        if (Durakta)
+            for (int i = 0; i < 3; i++) if (Math.Abs(Konum[i] - DurakYeri[i]) > 0.1) { Pencere++; Olay("PENCERE"); return; }
+        if (!Durakta && !_durdu) Satir = 0;
+        Durakta = _durdu = false; Durum = 1; Bekliyor = false; _program = true; Olay("BASLA");
+    }
+    bool _durdu;
 
     public void Dugme(int k)
     {
@@ -43,19 +61,19 @@ public sealed class SahteMakine : IMach
         else if (k == 110) { if (!SpindleSagir) Donuyor = !Donuyor; Olay("SPINDLE " + Donuyor); }
         else if (k >= 307 && k <= 312) JogOn((k - 307) / 2, (k - 307) % 2 == 0 ? 1 : -1);
         else if (k >= 334 && k <= 336) JogOff(k - 334);
-        else if (k == 1021) { Reset = !Reset; if (Reset) { Donuyor = false; _mdiHareket = null; _mdiYanik = false; Durum = 0; Bekliyor = false; for (int i = 0; i < 3; i++) { Hiz[i] = Hedef[i] = 0; _adimHedef[i] = null; } } Olay("RESET " + Reset); }
-        else if (k == 1000) { if (!Reset) { Durum = 1; Bekliyor = false; Satir = 0; _program = true; Olay("BASLA"); } }
-        else if (k == 1001) { if (Durum == 1) Bekliyor = true; Olay("DURAKLAT"); }
-        else if (k == 1002) { Satir = 0; Olay("BASASAR"); }
+        else if (k == 1021) { Reset = !Reset; if (Reset) { Donuyor = false; _mdiHareket = null; _mdiYanik = false; _program = Durakta = false; Durum = 0; Bekliyor = false; for (int i = 0; i < 3; i++) { Hiz[i] = Hedef[i] = 0; _adimHedef[i] = null; } } Olay("RESET " + Reset); }
+        else if (k == 1000) BaslaBasildi();
+        else if (k == 1001) { if (Durum == 1 && _program) { _program = false; Durum = 0; _yavasla = 0.2; Durakta = true; } Olay("DURAKLAT"); }
+        else if (k == 1002) { Satir = 0; Durakta = _durdu = false; Olay("BASASAR"); }
         else if (k == 1003 && DurdurSagir) { }
-        else if (k == 1003) { _adimHedef = new double?[3]; Durum = 0; Bekliyor = false; _program = false; Olay("DURDUR"); }
+        else if (k == 1003) { _adimHedef = new double?[3]; _durdu |= _program || Durakta; Durakta = false; Durum = 0; Bekliyor = false; _program = false; Olay("DURDUR"); }
         else if (k >= 1008 && k <= 1010) { if (!Reset) Ofset[k - 1008] = Konum[k - 1008]; Olay("SIFIR " + (k - 1008)); }
     }
 
     void JogOn(int e, int yon)
     {
         if (Kip == 2) return;
-        if ((Kip == 1 && !Shift) || Ctrl) { _adimHedef[e] = (_adimHedef[e] ?? Konum[e]) + yon * AdimBoyu; Durum = 1; Olay("ADIM " + e + " " + yon * AdimBoyu); }
+        if ((Kip == 1 && !Shift) || Ctrl) { _adimHedef[e] = (_adimHedef[e] ?? Konum[e]) + yon * AdimBoyu; Durum = 5; Olay("ADIM " + e + " " + yon * AdimBoyu); }
         else { Hedef[e] = yon * Azami[e] * JogYuzde / 100; Olay("JOGON " + e + " " + yon); }
     }
 
@@ -76,7 +94,8 @@ public sealed class SahteMakine : IMach
             if (_mdiSure > 0.05) _mdiYanik = false;
             if (_mdiSure > MdiGecikme) { Action a = _mdiHareket; _mdiHareket = null; a(); }
         }
-        if (_program && Durum == 1 && !Bekliyor) Satir += 40 * dt;
+        if (_program && Durum == 1 && !Bekliyor) { Satir += 40 * dt; Konum[1] += 5 * dt; }
+        if (_yavasla > 0) { _yavasla -= dt; Konum[1] += 2 * dt; if (_yavasla <= 0) DurakYeri = (double[])Konum.Clone(); }
         for (int i = 0; i < 3; i++)
         {
             if (_adimHedef[i].HasValue)

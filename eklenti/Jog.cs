@@ -106,7 +106,9 @@ namespace Mach3Uzaktan
         string Engel()
         {
             if (_m.Led(Kod.LedReset)) return "Mach3 Reset durumunda. Önce Reset'ten çıkın.";
-            if (_merkezde) return "Merkeze gidiyor. Önce Durdur'a basın ya da bitmesini bekleyin.";
+            if (_merkezde) return "Konuma gidiyor. Önce Durdur'a basın ya da bitmesini bekleyin.";
+            if (_donuyor) return "Duraklatılan yere dönülüyor. Vazgeçmek için Duraklat'a basın.";
+            if (_durakBekle) return "Program duraklatılıyor, eksenlerin durmasını bekleyin.";
             if (ProgramCalisiyor) return "Mach3 meşgul: program çalışırken eksen oynatılmaz.";
             return null;
         }
@@ -168,6 +170,7 @@ namespace Mach3Uzaktan
         public void IstemciKoptu(int istemci)
         {
             if (_merkezde && _merkezIstemci == istemci) MerkezDurdur();
+            if (_donusIstemci == istemci) _donuyor = false;
             HizliBirak(istemci);
             for (int i = 0; i < Eksen; i++)
             {
@@ -179,6 +182,7 @@ namespace Mach3Uzaktan
         public void HepsiniDurdur()
         {
             if (_merkezde) MerkezDurdur();
+            _donuyor = false;                    // duraklatma kaydı durur, yeniden Devam et denebilir
             for (int i = 0; i < Eksen; i++)
             {
                 _e[i].Bekleyen = false;
@@ -254,6 +258,11 @@ namespace Mach3Uzaktan
             string engel = Engel();
             if (engel != null) return engel;
             if (JogVar) return "Eksen hâlâ hareket ediyor.";
+            return AdimAt(eksen, yon, mesafe);
+        }
+
+        string AdimAt(int eksen, int yon, double mesafe)
+        {
             double eskiAdim = _m.Dro(Kod.DroAdim);
             bool adimKipi = _m.Led(Kod.LedAdimKipi);
             _m.Dugme(Kod.KipAdim);
@@ -275,45 +284,71 @@ namespace Mach3Uzaktan
             return null;
         }
 
-        // ---- merkeze gönderme --------------------------------------------
-        const string ZIndir = "G90G1Z0F600";     // yavaş: Z0 çoğunlukla malzeme yüzeyidir
+        // ---- konuma gitme (merkez = iş sıfırı) -----------------------------
+        const string YavasF = "F600";            // Z hep, X Y ise yalnız malzeme içindeyken: 10 mm/sn
         const int MerkezSabitMs = 300;           // hedefte bu kadar durunca "vardı"
         const int MerkezKalkisMs = 1800;         // hedefte değilken bu kadar kıpırdamazsa "varamadı"
-        bool _merkezde, _merkezBasladi, _merkezDuruyor, _merkezXY, _merkezZ;     // _merkezXY: şu an X Y gidiyor
+        const double Varis = 0.05;
+        bool _merkezde, _merkezBasladi, _merkezDuruyor;
+        readonly double?[] _hedef = new double?[Eksen];             // iş koordinatı; null = o eksen oynamaz
+        readonly Queue<bool> _asama = new Queue<bool>();            // true = X Y, false = Z
         readonly double[] _merkezKonum = new double[Eksen];
         int _merkezIstemci;
         long _merkezSes, _merkezDurmaAni, _merkezTekrar;
         public bool MerkezeGidiyor { get { return _merkezde; } }
 
         /// <summary>
-        /// İş sıfırına gider: X Y, istenirse Z. Z her zaman EN SON ve ancak X0 Y0'a varıldığı
-        /// doğrulanınca iner; durdurulursa hiç inmez (Mach3 kuyruğuna önceden konmaz). Mach3'ün kendi "Go To Zero"su X, Y ve Z'yi
-        /// birlikte sıfıra götürür (takım malzemeye dalabilir); bu yüzden kullanılmaz.
+        /// İş sıfırına gider. Mach3'ün kendi "Go To Zero"su X, Y ve Z'yi birlikte sıfıra
+        /// götürür (takım malzemeye dalabilir); bu yüzden kullanılmaz.
         /// </summary>
         public string MerkezeGit(int istemci, bool xy, bool z)
         {
+            if (xy && !(_m.Dro(Kod.DroIs + 2) > 0) && Engel() == null) return "İş Z'si 0 ya da altında. Önce Z'yi malzemenin üstüne kaldırın.";
+            double? sifir = 0.0, yok = null;
+            return Git(istemci, new double?[] { xy ? sifir : yok, xy ? sifir : yok, z ? sifir : yok });
+        }
+
+        /// <summary>
+        /// Verilen iş koordinatlarına gider (null eksen oynamaz). X Y ile Z asla birlikte
+        /// oynamaz: Z yükselecekse önce, alçalacaksa en son gider. Sonraki hareket ancak
+        /// öncekinin bittiği doğrulanınca gönderilir; durdurulursa hiç gönderilmez.
+        /// </summary>
+        public string Git(int istemci, double?[] hedef)
+        {
+            bool z = hedef[2].HasValue, xy = hedef[0].HasValue || hedef[1].HasValue;
             if (!xy && !z) return "Gidilecek eksen seçilmedi.";
+            foreach (double? h in hedef) if (h.HasValue && !(Math.Abs(h.Value) <= 100000)) return "Koordinat -100000 ile 100000 arasında olmalı.";
             string engel = Engel();
             if (engel != null) return engel;
-            if (JogVar || _adimda || _merkezde) return "Eksenlerin durmasını bekleyin.";
+            if (_durakVar || _durakBekle || _m.Led(Kod.LedBekliyor)) return "Program duraklatılmış. Önce Devam et'e ya da Durdur'a basın.";
+            if (JogVar || _adimda) return "Eksenlerin durmasını bekleyin.";
             foreach (bool b in _konumBekliyor) if (b) return "Koordinat henüz işleniyor, tekrar deneyin.";
-            if (xy && !(_m.Dro(Kod.DroIs + 2) > 0)) return "İş Z'si 0 ya da altında. Önce Z'yi malzemenin üstüne kaldırın.";
-            _merkezde = true; _merkezDuruyor = false; _merkezIstemci = istemci; _merkezZ = z;
-            MerkezHareket(xy);
+            for (int i = 0; i < Eksen; i++) _hedef[i] = hedef[i];
+            _asama.Clear();
+            bool zOnce = z && hedef[2].Value > _m.Dro(Kod.DroIs + 2);
+            if (z && zOnce) _asama.Enqueue(false);
+            if (xy) _asama.Enqueue(true);
+            if (z && !zOnce) _asama.Enqueue(false);
+            _merkezde = true; _merkezDuruyor = false; _merkezIstemci = istemci;
+            MerkezHareket();
             return null;
         }
 
-        void MerkezHareket(bool xy)
+        static string Sayi(double d) { return d.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture); }
+
+        void MerkezHareket()
         {
-            string satir = xy ? "G90G0X0Y0" : ZIndir;
-            _merkezXY = xy;
+            bool xy = _asama.Peek(), yavas = !xy || !(_m.Dro(Kod.DroIs + 2) > 0);
+            string satir = yavas ? "G90G1" : "G90G0";
+            for (int i = xy ? 0 : 2; i < (xy ? 2 : 3); i++) if (_hedef[i].HasValue) satir += "XYZ"[i] + Sayi(_hedef[i].Value);
+            if (yavas) satir += YavasF;
             bool artimli = _m.Led(Kod.LedArtimli);
             double f = _m.Dro(Kod.DroF);
             _merkezBasladi = false; _merkezSes = _saat();
             for (int i = 0; i < Eksen; i++) _merkezKonum[i] = _m.Dro(Kod.DroMakine + i);
             _m.Mdi(satir);
             if (artimli) _m.Mdi("G91");
-            if (satir == ZIndir && f > 0) _m.Mdi("F" + f.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture));   // programın F'si değişmesin
+            if (yavas && f > 0) _m.Mdi("F" + f.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture));   // programın F'si değişmesin
         }
 
         void MerkezDurdur()
@@ -323,7 +358,7 @@ namespace Mach3Uzaktan
             _m.Dugme(Kod.Durdur);
         }
 
-        bool Sifirda(int eksen) { return Math.Abs(_m.Dro(Kod.DroIs + eksen)) < 0.05; }
+        bool Vardi(int eksen) { return !_hedef[eksen].HasValue || Math.Abs(_m.Dro(Kod.DroIs + eksen) - _hedef[eksen].Value) < Varis; }
 
         /// <summary>
         /// Mach3 komutu alınca meşgul lambasını kısaca yakıp söndürür, eksenler SONRA kalkar.
@@ -350,17 +385,118 @@ namespace Mach3Uzaktan
                 {
                     _merkezde = false;
                     _m.Dugme(Kod.Reset);
-                    _uyar("Merkeze gidiş durdurulamadı, Mach3 Reset'e alındı!");
+                    _uyar("Hareket durdurulamadı, Mach3 Reset'e alındı!");
                 }
                 else if (sessiz < MerkezSabitMs && t - _merkezTekrar >= DurdurmaTekrarIlkMs) { _merkezTekrar = t; _m.Dugme(Kod.Durdur); }   // kalkıştan önce basılmış olabilir
                 return;
             }
-            bool vardi = _merkezXY ? Sifirda(0) && Sifirda(1) : Sifirda(2);
+            bool xy = _asama.Peek(), vardi = xy ? Vardi(0) && Vardi(1) : Vardi(2);
             if (sessiz < (vardi ? MerkezSabitMs : MerkezKalkisMs)) return;
-            if (vardi && _merkezXY && _merkezZ) { MerkezHareket(false); return; }
+            _asama.Dequeue();
+            if (vardi && _asama.Count > 0) { MerkezHareket(); return; }
             _merkezde = false;
-            if (!vardi) _uyar(!_merkezXY ? "Z0'a varılamadı." : _merkezZ ? "X0 Y0'a varılamadı, Z indirilmedi." : "X0 Y0'a varılamadı.");
+            if (!vardi) _uyar((xy ? "X Y" : "Z") + " hedefe varamadı" + (_asama.Count == 0 ? "." : (_asama.Peek() ? ", X Y" : ", Z") + " oynatılmadı."));
         }
+
+        // ---- duraklatma ve devam ------------------------------------------
+        // Mach3 duraklatınca üç lambasını da söndürür: dışarıdan "boşta" görünür. Eksenler
+        // duraklatılan yerden 0,1 mm'den fazla oynatılmışsa Başlat devam etmez, PC EKRANINDA
+        // bir pencere açar ve ardından yeniden basılmasını ister; eksen dururken gelmeyen
+        // Başlat'ı ise sessizce yok sayar (Mach3.exe 511B20). Bu yüzden: duraklatılan yeri biz
+        // tutarız, devam edilince önce oraya ADIM adım döneriz (adım, Mach3'ün duraklama
+        // kaydını silmez), eksenler durunca Başlat'a basarız.
+        const int DurakSabitMs = 300, DurakAzamiMs = 5000, BaslaBekleMs = 2500;
+        const double DonusAdimi = 10;            // vazgeçilirse en çok bu kadar daha gider
+        bool _durakBekle, _durakVar, _durakSpindle, _donuyor, _donusBasladi;
+        readonly double[] _durak = new double[Eksen], _durakIz = new double[Eksen];
+        double _durakSatir, _donusKalan;
+        long _durakAni, _durakSes;
+        int _donusIstemci, _donusEksen;
+        bool _baslaBekle; long _baslaAni;
+        /// <summary>Duraklatılan yer (makine koordinatı); duraklatılmamışsa null.</summary>
+        public double[] Durak { get { return _durakVar ? _durak : null; } }
+        public bool DurakDonuyor { get { return _donuyor; } }
+
+        double DurakFark(int i) { return _durak[i] - _m.Dro(Kod.DroMakine + i); }
+
+        bool IzOynadi()
+        {
+            bool o = false;
+            for (int i = 0; i < Eksen; i++)
+            {
+                double k = _m.Dro(Kod.DroMakine + i);
+                if (Math.Abs(k - _durakIz[i]) > Kipirti) { _durakIz[i] = k; o = true; }
+            }
+            return o;
+        }
+
+        void DurakUnut() { _durakBekle = _durakVar = _donuyor = false; }
+
+        void DurakDenetle(long t, bool reset)
+        {
+            if (_baslaBekle)
+            {
+                if (reset || _m.Led(Kod.LedCalisiyor) || _m.Led(Kod.LedBekliyor)) _baslaBekle = false;
+                else if (t - _baslaAni > BaslaBekleMs)
+                {
+                    _baslaBekle = false;
+                    _uyar("Mach3 programı başlatmadı. PC ekranında onay bekleyen bir pencere olabilir; yoksa tekrar Başlat'a basın.");
+                }
+            }
+            if (reset) { DurakUnut(); return; }
+            if (_durakBekle)
+            {
+                if (IzOynadi() || Mesgul) _durakSes = t;
+                if (t - _durakSes >= DurakSabitMs)
+                {
+                    _durakBekle = false; _durakVar = true; _durakSatir = _m.Dro(Kod.DroSatir);
+                    for (int i = 0; i < Eksen; i++) _durak[i] = _m.Dro(Kod.DroMakine + i);
+                }
+                else if (_m.Led(Kod.LedBekliyor) || t - _durakAni > DurakAzamiMs) _durakBekle = false;   // Mach3 kendi bekletiyor ya da hiç duraklamadı
+                return;
+            }
+            if (!_durakVar) return;
+            // PC'den devam ettirildi ya da başa sarıldı: kaydettiğimiz yer artık geçersiz.
+            if ((_m.Led(Kod.LedCalisiyor) && !_adimda) || (_durakSatir > 0 && _m.Dro(Kod.DroSatir) == 0)) { DurakUnut(); return; }
+            if (_donuyor) DonusDenetle(t);
+        }
+
+        string DevamEt(int istemci)
+        {
+            if (_durakSpindle && !SpindleDonuyor) return "Spindle duraklatmadan önce dönüyordu, şimdi kapalı. Önce spindle'ı açın.";
+            bool xyUzak = Math.Abs(DurakFark(0)) > Varis || Math.Abs(DurakFark(1)) > Varis;
+            if (xyUzak && !(_m.Dro(Kod.DroIs + 2) + Math.Max(0, DurakFark(2)) > 0))
+                return "Takım duraklatılan yerden uzakta ve Z malzemenin içinde. Önce Z'yi malzemenin üstüne kaldırın.";
+            _donuyor = true; _donusIstemci = istemci; _donusEksen = -1; _donusBasladi = true;
+            _durakSes = _saat(); IzOynadi();
+            return null;
+        }
+
+        void DonusDenetle(long t)
+        {
+            if (IzOynadi()) { _donusBasladi = true; _durakSes = t; }
+            if (Mesgul || _adimda) _durakSes = t;
+            if (t - _durakSes < (_donusBasladi ? DurakSabitMs : MerkezKalkisMs)) return;
+            if (_durakSpindle && !SpindleDonuyor) { _donuyor = false; _uyar("Spindle durdu, program devam ettirilmedi."); return; }
+            // Z yükselecekse önce, alçalacaksa en son.
+            int e = -1;
+            foreach (int i in DurakFark(2) > 0 ? new int[] { 2, 0, 1 } : new int[] { 0, 1, 2 })
+                if (Math.Abs(DurakFark(i)) > Varis) { e = i; break; }
+            if (e < 0)
+            {
+                DurakUnut();
+                BaslaBas();
+                return;
+            }
+            double kalan = Math.Abs(DurakFark(e));
+            string hata = e == _donusEksen && kalan > _donusKalan - 0.01 ? "eksen yaklaşmıyor" : null;
+            _donusEksen = e; _donusKalan = kalan; _donusBasladi = false; _durakSes = t;
+            if (hata == null) hata = AdimAt(e, DurakFark(e) > 0 ? 1 : -1, Math.Min(kalan, DonusAdimi));
+            if (hata != null) { _donuyor = false; _uyar("Duraklatılan yere dönülemedi (" + hata + "). Program başlatılmadı."); }
+        }
+
+        // Dugme, Mach3 pencere açarsa o kapanana kadar dönmeyebilir: bekleme ÖNCE kurulur.
+        void BaslaBas() { _baslaBekle = true; _baslaAni = _saat(); _m.Dugme(Kod.Basla); }
 
         // ---- düğmeler ----------------------------------------------------
         public string HizAyarla(double yuzde)
@@ -452,21 +588,34 @@ namespace Mach3Uzaktan
             }
         }
 
-        public string ProgramBasla()
+        public string ProgramBasla(int istemci)
         {
             if (_m.Led(Kod.LedReset)) return "Mach3 Reset durumunda. Önce Reset'ten çıkın.";
             if (JogVar || _adimda || _merkezde) return "Eksenler durmadan program başlatılmaz.";
-            _m.Dugme(Kod.Basla);
+            if (_donuyor) return null;
+            if (_durakBekle) return "Program duraklatılıyor. Durunca tekrar basın.";
+            if (_durakVar) return DevamEt(istemci);
+            BaslaBas();
             return null;
         }
 
-        public void ProgramDuraklat() { bool m = _merkezde; HepsiniDurdur(); if (m) return; _m.Dugme(Kod.Duraklat); }
-        public void ProgramDurdur() { HepsiniDurdur(); _m.Dugme(Kod.Durdur); }
+        public void ProgramDuraklat()
+        {
+            bool bizim = _merkezde || _donuyor, calisiyor = _m.Led(Kod.LedCalisiyor) && !_adimda, spindle = SpindleDonuyor;
+            HepsiniDurdur();
+            if (bizim) return;
+            _baslaBekle = false;
+            if (calisiyor && !_m.Led(Kod.LedBekliyor)) { _durakBekle = true; _durakVar = false; _durakSpindle = spindle; _durakAni = _durakSes = _saat(); IzOynadi(); }
+            _m.Dugme(Kod.Duraklat);
+        }
+
+        public void ProgramDurdur() { HepsiniDurdur(); DurakUnut(); _baslaBekle = false; _m.Dugme(Kod.Durdur); }
 
         public string BasaSar()
         {
             string engel = Engel();
             if (engel != null) return engel;
+            DurakUnut();
             _m.Dugme(Kod.BasaSar);
             return null;
         }
@@ -474,7 +623,7 @@ namespace Mach3Uzaktan
         /// <summary>Reset düğmesi aç/kapa çalıştığı için yalnızca gerekiyorsa basılır.</summary>
         public void AcilDurdur()
         {
-            HepsiniDurdur();
+            HepsiniDurdur(); DurakUnut(); _baslaBekle = false;
             if (!_m.Led(Kod.LedReset)) _m.Dugme(Kod.Reset);
         }
 
@@ -491,6 +640,7 @@ namespace Mach3Uzaktan
             if (_adimda && t - _adimAni > 150 && !Mesgul) _adimda = false;
             MerkezDenetle(t, reset);
             SpindleDenetle(t, reset);
+            DurakDenetle(t, reset);
             if (_hizli && t - _hizliSes > KalpAtisiMs) HizliBitir();
             bool program = ProgramCalisiyor;
 
